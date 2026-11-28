@@ -181,3 +181,25 @@ Ours — new, from this audit:
 
 Each step is independently testable and leaves advisory-only projects
 untouched.
+
+## 6. Turnstile (second external source, assessed 2026-11-28)
+
+`edseabolt/turnstile` is an OpenCode v2 plugin enforcing a fixed pipeline
+(planner → plan-reviewer → executor → test-runner → reviewer ensemble →
+landing gate) via dispatch guards, permission hooks, markers, and a JSONL
+journal. Verdict, recorded 2026-11-28: it duplicates the gate layer we
+have not built (Phase 4), not the observation and steering layers we have.
+Continue this project; Phase 4 becomes adopt-and-adapt instead of
+from-scratch.
+
+Adoptable, in priority order: the confident-bash-write classifier with its
+exclusion list (redirects, `tee`, `sed -i`, `cp`/`mv`/`dd`/`touch`, with
+output-capture/heredoc/`/dev/null` carve-outs) as the write-log's first
+capture net — noting their own deterrent-not-sandbox honesty, so our
+`unknown` vocabulary stays; verified test evidence (exit-0 correlation
+plus opt-in test-vs-touched overlap) as the treadmill fix; channel-checked
+approvals (user prompt only, never agent text) confirming our TUI-route
+decision; the decision ledger's parent-override detector; observe mode
+(would-block journaling) as the enforce rollout pattern. Not adoptable:
+the fixed pipeline itself — no custom stages, transitions, or per-stage
+rules, which is exactly what our definition format exists to provide.
