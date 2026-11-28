@@ -1,0 +1,19 @@
+{
+  "name": "workflow-supervisor",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./tui": "./tui.tsx",
+    "./rpc": "./rpc.ts"
+  },
+  "files": [
+    "*.ts",
+    "*.tsx",
+    "README.md",
+    "package.json"
+  ],
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  }
+}
