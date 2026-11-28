@@ -4,7 +4,7 @@ Status: drafted 2026-11-25. Compares the companion project's three shared
 documents (`claude-port/glossary.md`, `workflow-catalog.md`,
 `workflow-format.md`) against this repo's requirements
 (`workflow-supervisor-requirements.md`), phase docs, and the live plugin
-(Phases 1–3, amendments A4–A18). Input to the Phase 4 contract; no code
+(Phases 1–3, amendments A4–A19). Input to the Phase 4 contract; no code
 change proposed by this document alone.
 
 Evaluation criterion (user-stated, memory #641): reduce cognitive load on
@@ -37,14 +37,12 @@ the same list with provenance.
    project purpose: reduce the user's cognitive load without
    compromising output quality. Inert is a load trap; granting on
    silence is exactly the load this project removes.
-2. **Approval surface (f)** — a TUI command in the `/approved` shape
-   (`src/commands/approved.md`): one word, no confirmation step, no
-   mid-gesture display; rule results and verdict live on the badge and
-   report *before* the user decides. Routes to the supervisor's ledger
-   record, never to the builder's ears. Approval rules are optional per
-   transition — routine clean transitions advance without the user (the
-   original motivation). Build with Phase 4; until then `/approved` is
-   the right tool.
+2. **Approval surface (f)** — a user-only TUI command: one word, no
+   confirmation step, no mid-gesture display; rule results and verdict live
+   on the badge and report *before* the user decides. It routes to the
+   supervisor's ledger record, never to the builder's ears. Approval rules
+   are optional per transition — routine clean transitions advance without
+   the user (the original motivation). Build with Phase 4.
 3. **Definition-authoring skill (g)** — first-class, not exclusive:
    definitions are machine-parsable files, so hand-authoring and
    third-party tooling stay fully valid; the format plus validator are
@@ -182,15 +180,19 @@ Ours — new, from this audit:
 Each step is independently testable and leaves advisory-only projects
 untouched.
 
-## 6. Turnstile (second external source, assessed 2026-11-28)
+## 6. Turnstile (second external source, assessed 2026-11-28, takeaways verified 2026-11-28 against the upstream README)
 
 `edseabolt/turnstile` is an OpenCode v2 plugin enforcing a fixed pipeline
 (planner → plan-reviewer → executor → test-runner → reviewer ensemble →
 landing gate) via dispatch guards, permission hooks, markers, and a JSONL
 journal. Verdict, recorded 2026-11-28: it duplicates the gate layer we
 have not built (Phase 4), not the observation and steering layers we have.
-Continue this project; Phase 4 becomes adopt-and-adapt instead of
-from-scratch. Adoptable lessons, in priority order:
+Continue this project. What transfers is mechanisms, not the gate layer:
+Phase 4 stays definition-driven while turnstile's pipeline is fixed, with
+no custom stages or transitions. Its fixed pipeline is also zero-config
+supervision that works — independent confirmation, from the opposite
+direction, of our scope-guard default. Adoptable lessons, in priority
+order:
 
 - **Confident-bash-write classifier.** Every parent bash command through a
   writer check — redirects, `tee`, `sed -i`, `cp`/`mv`/`dd`/`touch` —
@@ -204,14 +206,25 @@ from-scratch. Adoptable lessons, in priority order:
   test execution in the task history, plus an opt-in check that the tests
   run actually touch the files changed. Our treadmill problem, solved —
   lift nearly whole.
+- **Contracted markers.** Only registered `GATE:`/`VERDICT:` formats flip
+  state; echoes are journaled `suppressed`. Their answer to the
+  prose-signal class that bit us twice (unmarked and heading-variant
+  verdicts our parser missed) — a machine-readable contract beats a
+  tolerant parser.
 - **Channel-checked approvals.** Waivers count only from the user's own
-  prompt, never agent text. Independent confirmation of our TUI-route
-  decision.
+  prompt, never agent text. Independent confirmation of our user-only
+  approval-route decision.
 - **Decision ledger.** Stated prompts, denials, waivers, and
   parent-overwrites-child as separate provenance rows. Ours has the
   incident log; their parent-override detector is one we lack.
-- **Observe mode.** Gates evaluate but only journal "would-block" during
-  adoption. The safe rollout pattern for our enforce.
+- **Question pause with timed resume.** An executor `QUESTION:` pauses
+  pipeline dispatches until answered; `hold` (default) waits indefinitely
+  while `resume` clears the pause past the timeout with a warning naming
+  the question. A second opinion on our A16 user-input wait — the
+  resume-with-warning middle path is one we didn't consider.
+- **Suspend, journaled.** `TURNSTILE OFF:` suspends blocking while
+  journaling `suspended` audit entries, and the suspension survives
+  restart. The safe rollout pattern for our enforce.
 
 Not adoptable: the fixed pipeline itself — no custom stages,
 transitions, or per-stage rules, which is exactly what our definition
