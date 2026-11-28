@@ -1,17 +1,22 @@
 # workflow-supervisor
 
-Passive workflow checkpoints backed by an independent reviewer. Extracted
-from `opencode-config` with history preserved via `git filter-repo`
-(`--path` keep-set, original `src/` + `docs/` layout intact).
+Independent-reviewer supervision for coding-agent workflows: per-turn checkpoints, badge verdicts, opt-in steering and gates.
 
-Plugin source: `src/plugins/workflow-supervisor/` (see its `README.md` for
-semantics). `package.json` there carries the publishable `exports`
-(`.` / `./tui` / `./rpc`) and the `@opencode/plugin` dependency; local-path
-loading works with or without it.
+- Every completed turn in an enabled project gets an automatic checkpoint, judged by a fresh-context reviewer against the project's agreed contract — never by the builder's own summary.
+- The verdict (`clean`, `concerns`, `insufficient`, `supports`) sticks on the footer badge with the checkpoint id; full reports live under `.opencode/workflow-state/checkpoints/`.
+- `advisory` observes and reports only; `steer` additionally delivers findings to the builder and wakes idle sessions; `enforce` reserves deterministic gates (Phase 4).
+- Global install, per-project opt-in: the plugin is inert where no `.opencode/workflow.jsonc` exists.
 
-## Local install (this machine)
+## Layout
 
-Point the config at the plugin directory:
+- `src/plugins/workflow-supervisor/` — the plugin (server, TUI, RPC); its `README.md` covers semantics.
+- `src/agents/workflow-reviewer.md` — the reviewer agent: read-only, evidence-bound, advisory only.
+- `src/commands/workflow-review.md` — manual `/workflow-review` trigger.
+- `docs/phase-ratchet/` — design history: phases, amendments, challenges, gap audit.
+
+## Install (global)
+
+In `~/.config/opencode/opencode.jsonc`, point `plugins` at this checkout:
 
 ```jsonc
 {
@@ -21,22 +26,29 @@ Point the config at the plugin directory:
 }
 ```
 
-## Cutover from opencode-config
+Until the plugin registers them itself, install the companions by hand: copy `src/agents/workflow-reviewer.md` to the global `agents/` dir and `src/commands/workflow-review.md` to the global `commands/` dir. The workflow policy/state fence is config, not code — keep the `.opencode/workflow.jsonc` and `.opencode/workflow-state/**` deny rules in global config. Load exactly one copy of the plugin: remove the old `opencode-config` source once this one is live.
 
-Still required in the live config, not shipped here:
+## Enable per project
 
-- `src/agents/workflow-reviewer.md` and
-  `src/commands/{workflow-review,approved,im-back}.md` — the agent the
-  plugin spawns and its manual/presence commands; copy into the consuming
-  config until the plugin registers them itself.
-- Workflow-state read allows (the `.opencode/opencode.jsonc` entries
-  covering `.opencode/workflow-state/**`) — without these the reviewer
-  fence blocks the plugin's own state reads.
-- Delete the original `src/plugins/workflow-supervisor/` only after the
-  new copy loads, or the plugin registers twice.
+Add `.opencode/workflow.jsonc` at the repository root:
 
-## Publish later
+```jsonc
+{
+  "enabled": true,
+  "mode": "advisory", // off | advisory | steer | enforce
+  "workflow": "contract-tests-lock-verify",
+  "version": 1,
+  "contract": "docs/contract.md"
+}
+```
 
-Scope the package name, decide whether to flatten `src/plugins/*/` to the
-package root, and `npm publish` — the `exports` map already matches the
-required shape.
+Missing policy, `enabled: false`, or `mode: "off"` is inert.
+
+## Using it
+
+- `/ws` — supervision panel: recent checkpoints, verdicts, steering deliveries.
+- `/ws-review` — request a review of the current session now; never spends a prompt, report-only. `/ws-review <question>` asks the reviewer that question directly; the builder never sees it.
+- `/ws-collab` — toggle collaboration episode: per-turn reviews suspend while you shape the work with the builder; flip back to delegate for supervised execution.
+- `/ws-mute` — mute the current session (e.g. commit sessions); muted turns skip review.
+- Footer badge — `reviewing` while a review runs, then `review:<outcome> <checkpoint-id>` until the next one; attempts and escalation toasts when findings refuse to die.
+- Latest verdict and full report: `.opencode/workflow-state/checkpoints/<id>/report.md`.
