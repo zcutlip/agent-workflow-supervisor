@@ -86,11 +86,15 @@ delivery (which session gets findings) and never decides a rule.
 Unattributed changes default to the stage owner with their origin
 disclosed; the user's own out-of-band work is exempt from audit.
 
-**Still open:** the write-event log's strictness (audit §4.3) — proposed
-grade: unobserved chronology records `unknown` in advisory (never
-"failed"; no contradiction exists, just no proof) and denies only in
-enforce, with the authoring step warning shell-heavy projects before a
-chronology rule ever denies a cycle. Awaiting the user's verdict.
+**RESOLVED 2026-11-28:** graded strictness with a permissive rollout.
+Unobserved chronology records `unknown` in advisory (never "failed";
+no contradiction exists, just no proof) and denies only in enforce,
+with the authoring step warning shell-heavy projects before a chronology
+rule ever denies a cycle. The path to enforce is permissive first —
+journal what would block, then flip the teeth on — matching turnstile's
+suspend/journaled pattern and its enforce/flag/off three-position switch
+(audit §6). The remaining contract question is capture mechanism only
+(§4.3).
 
 ## 1. Adopt as-is (Phase 4 foundation)
 
