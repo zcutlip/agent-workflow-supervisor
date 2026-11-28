@@ -190,16 +190,29 @@ landing gate) via dispatch guards, permission hooks, markers, and a JSONL
 journal. Verdict, recorded 2026-11-28: it duplicates the gate layer we
 have not built (Phase 4), not the observation and steering layers we have.
 Continue this project; Phase 4 becomes adopt-and-adapt instead of
-from-scratch.
+from-scratch. Adoptable lessons, in priority order:
 
-Adoptable, in priority order: the confident-bash-write classifier with its
-exclusion list (redirects, `tee`, `sed -i`, `cp`/`mv`/`dd`/`touch`, with
-output-capture/heredoc/`/dev/null` carve-outs) as the write-log's first
-capture net — noting their own deterrent-not-sandbox honesty, so our
-`unknown` vocabulary stays; verified test evidence (exit-0 correlation
-plus opt-in test-vs-touched overlap) as the treadmill fix; channel-checked
-approvals (user prompt only, never agent text) confirming our TUI-route
-decision; the decision ledger's parent-override detector; observe mode
-(would-block journaling) as the enforce rollout pattern. Not adoptable:
-the fixed pipeline itself — no custom stages, transitions, or per-stage
-rules, which is exactly what our definition format exists to provide.
+- **Confident-bash-write classifier.** Every parent bash command through a
+  writer check — redirects, `tee`, `sed -i`, `cp`/`mv`/`dd`/`touch` —
+  with carve-outs so output capture, `2>&1`, heredocs, and `/dev/null`
+  never gate. First hit blocks, repeat raises a human ask. Directly
+  adoptable as the write log's first capture net, exclusion list included.
+- **Deterrent, not sandbox.** Their own honesty, matching ours: `bun -e`
+  with a write call inside sails past any pattern list. It narrows the
+  blind slice, never closes it — our `unknown` vocabulary stays necessary.
+- **Verified test evidence.** A pass only counts alongside a real exit-0
+  test execution in the task history, plus an opt-in check that the tests
+  run actually touch the files changed. Our treadmill problem, solved —
+  lift nearly whole.
+- **Channel-checked approvals.** Waivers count only from the user's own
+  prompt, never agent text. Independent confirmation of our TUI-route
+  decision.
+- **Decision ledger.** Stated prompts, denials, waivers, and
+  parent-overwrites-child as separate provenance rows. Ours has the
+  incident log; their parent-override detector is one we lack.
+- **Observe mode.** Gates evaluate but only journal "would-block" during
+  adoption. The safe rollout pattern for our enforce.
+
+Not adoptable: the fixed pipeline itself — no custom stages,
+transitions, or per-stage rules, which is exactly what our definition
+format exists to provide.
