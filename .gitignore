@@ -19,3 +19,7 @@ bun.lock
 .opencode/index/
 .opencode/workflow-review/
 .opencode/workflow-state/
+
+
+# ignore claude port-related docs
+docs/claude-port
