@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Test coverage
+coverage/
+
+# Bun lockfile (unpublished library; mirrors opencode-config)
+bun.lock
+
+# macOS
+.DS_Store
+
+# Supervisor runtime: transient review evidence, code index, ledger state.
+# (.opencode/workflow-state also carries a generated `*` ignore once created;
+# .opencode/workflow.jsonc itself stays committable and is NOT ignored.)
+.opencode/index/
+.opencode/workflow-review/
+.opencode/workflow-state/
