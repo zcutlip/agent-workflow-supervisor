@@ -155,3 +155,13 @@ Traceability for the RED suite: every settled position and where this contract c
 - (e) runtime layer around the gate → §12.
 - (b) superseded by (g): no separate authoring agent track.
 - (q) durable write log → §8.
+
+## Lock record
+
+RED suite locked 2026-11-30 after independent gate review
+(SUPPORTS_TRANSITION, one non-blocking header-count fix applied):
+`definition.test.ts` sha256 67d4a0225cf7746d7346e322aeae3627148dd761d9e46c5a80c82f13f56ed1bf,
+`transition.test.ts` sha256 96fae5404a204e22104115fd8a35b8deeb1b71d29befdf75b52d9331ebbf0594.
+RED at lock: 30 tests, 0 pass, 30 fail (28 missing-module, 1 live
+PolicyError, 1 envelope assertion). Amendments henceforth recorded, never
+silently rewritten.
