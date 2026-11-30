@@ -1,9 +1,10 @@
 # Workflow supervisor — challenge log
 
 Problems surfaced while building and iterating. Each entry: the challenge,
-then the resolution that worked, or the open status and direction. Written to
-transfer — no harness names, no file formats, no API paths; builder,
-reviewer, supervisor, user only.
+then the resolution that worked, or the open status and direction. The final
+section holds settled stances for other implementors — positions, not
+problems. Written to transfer — no harness names, no file formats, no API
+paths; builder, reviewer, supervisor, user only.
 
 ## Resolved
 
@@ -391,14 +392,22 @@ and a toast on escalation); with stage rubrics present, streams-crossed
 arrives as a finding with files named. The grant comes from the verdict,
 never from a personal diff walk.
 
+## Outward positions
+
+Settled stances for other implementors — positions we hold with reasons, not problems to solve.
+
 **A required definition prices out casual work.** Failing closed on an
 unresolvable workflow name in every mode makes even the lightest review
 cost a definition file written, validated, and pinned before anything
 runs — effort without function for work with no repeating shape. Most
-projects live at that end. *Direction:* below enforcement, a missing
+projects live at that end. *Stance:* below enforcement, a missing
 definition is not an error: contract-only review with no transitions, the
 user as the whole gate, scope-guard as the default resting state with off
 optional. A provided definition upgrades the mode (stage rubrics,
 recorded non-enforcing results, requestable transitions) but never gates
 the floor. Reserve the hard error for the mode where transitions are
 mechanized.
+
+**Approval-per-transition reinstalls the critical path.** Requiring the user's explicit grant for every transition — even a clean one with nothing to judge — keeps the user on the exact treadmill supervision exists to remove: approving things that need no judgment. *Stance:* clean transitions advance on their own with every result recorded; the user is summoned for judgment calls, failures, and overrides, never for clean gates. The grant moment stays fully informed (verdict and rule results on the badge and in the report before anyone decides), but informed does not mean hand-operated.
+
+**An observed-write log without containment proves nothing enforceable.** Shell and subprocess writes bypass tool observation, so a chronology log always has a blind slice — and a gate that denies on unprovable order in an undisciplined project just bricks walls. *Stance:* pair the log with stage-scoped containment: where denial applies, writes must come through observed tools and the supervisor runs the pinned commands, so everything the rule needs is seen; everywhere else the grade is record-only and `unknown` is an honest line, never a denial. The gap and the consequence must never meet.

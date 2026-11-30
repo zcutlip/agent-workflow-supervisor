@@ -21,8 +21,10 @@ Scope: read-only review of the Phase 4 draft, gap audit, standing requirements, 
   - **Resolved:** 2026-11-29 18:13
   - **Resolution:** Draft §7 now scopes `changed`/`written_before` to the current cycle (defined), `diff_budget` to stage-since-entry, `artifact` to current contents, `committed` per the companion; scope/lock checks stay stage-scoped.
 
-4. **Approval authority is internally contradictory.** Engine-made grants are out of scope (`docs/phase-ratchet/workflow-supervisor-phase-4.md:11`), yet clean transitions without an approval rule advance without the user (`:53`). Below `enforce`, the draft promises “informed grants” (`:9`), while the companion requires explicit user approval for every outside-`enforce` transition (`docs/claude-port/workflow-format.md:54-55`, `:459-468`).
-   - **Minimum correction:** provide a mode-by-mode authority matrix and reconcile all three statements; if clean transitions auto-advance outside `enforce`, record that as a deliberate divergence.
+~~4. **Approval authority is internally contradictory.** Engine-made grants are out of scope (`docs/phase-ratchet/workflow-supervisor-phase-4.md:11`), yet clean transitions without an approval rule advance without the user (`:53`). Below `enforce`, the draft promises “informed grants” (`:9`), while the companion requires explicit user approval for every outside-`enforce` transition (`docs/claude-port/workflow-format.md:54-55`, `:459-468`).~~
+   - ~~**Minimum correction:** provide a mode-by-mode authority matrix and reconcile all three statements; if clean transitions auto-advance outside `enforce`, record that as a deliberate divergence.~~
+  - **Resolved:** 2026-11-29 18:41
+  - **Resolution:** Draft §10 now carries the mode-by-mode matrix: no playbook means no transitions; with a playbook, clean transitions without an approval rule advance in every mode, otherwise the user-only command grants. Divergence from the companion recorded — a grant with nothing to judge is the critical path.
 
 ~~5. **Terminal-stage lifecycle is missing.** The audit adopts terminal stages ending supervision, explicit checkpoints remaining available, and explicit restart semantics (`docs/phase-ratchet/workflow-supervisor-gap-audit.md:111`; `docs/claude-port/workflow-format.md:589-608`). Neither the instance section nor build order carries this (`docs/phase-ratchet/workflow-supervisor-phase-4.md:40-44`, `:108-118`).~~
    - ~~**Minimum correction:** add start, terminal-end, explicit-review, current-instance, and restart behavior to the contract and build step 2.~~
@@ -39,8 +41,10 @@ Scope: read-only review of the Phase 4 draft, gap audit, standing requirements, 
   - **Resolved:** 2026-11-29 18:13
   - **Resolution:** Draft §11 now specifies the full reopen operation: user authorization, scoped temporary write permission, stage/cycle reset, RED evidence, replacement manifest.
 
-8. **The durable write log is a principle-level decision hiding under “draft to confirm.”** The draft first says chronology **needs** a durable hash-chained log, then labels that same log proposed (`docs/phase-ratchet/workflow-supervisor-phase-4.md:66-70`). The audit still offers durable logging versus deriving events per window (`docs/phase-ratchet/workflow-supervisor-gap-audit.md:156-160`). This determines restart survival, tamper evidence, and what `written_before` can prove—not merely a path or timeout.
-   - **Minimum correction:** settle the capture mechanism before RED, or exclude enforceable `written_before` from this phase.
+~~8. **The durable write log is a principle-level decision hiding under “draft to confirm.”** The draft first says chronology **needs** a durable hash-chained log, then labels that same log proposed (`docs/phase-ratchet/workflow-supervisor-phase-4.md:66-70`). The audit still offers durable logging versus deriving events per window (`docs/phase-ratchet/workflow-supervisor-gap-audit.md:156-160`). This determines restart survival, tamper evidence, and what `written_before` can prove—not merely a path or timeout.~~
+   - ~~**Minimum correction:** settle the capture mechanism before RED, or exclude enforceable `written_before` from this phase.~~
+  - **Resolved:** 2026-11-29 18:41
+  - **Resolution:** Settled — durable log is built (draft §8); the blind slice is closed by the stage-scoped shell fence where denial applies, and harmless record-only everywhere else.
 
 ## Major findings
 

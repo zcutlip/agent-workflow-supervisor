@@ -156,7 +156,7 @@ Ours — new, from this audit:
 3. **Write-event log.** They require a durable hash-chained log for
    `written_before`; we have per-checkpoint captured events (A16 step
    events with `files`) but no durable log. Adopt their `events.jsonl`, or
-   derive per-window from existing capture? Proposed 2026-11-29: durable log following theirs — pins and tamper-evidence need it. Draft to confirm, not decided. Their unobserved-path fail-closed
+   derive per-window from existing capture? Settled 2026-11-29: durable log following theirs — pins and tamper-evidence need it; exact record layout is contract detail. Their unobserved-path fail-closed
    bites hardest for us: our builders live in shell.
 4. **Stage-entry snapshot mechanism.** Their git-tree-object-via-temp-index
    approach needs git access our plugin lacks; nearest equivalent is hashing

@@ -71,7 +71,7 @@ Actor identity never decides a rule: gates run on what changed and when, never w
 
 ## 8. The write log
 
-Chronology needs a durable, hash-chained log of observed writes: which file, which session, in order, each entry numbered. Per-checkpoint captured events are not enough on their own. Proposed: a durable log following the companion's journal shape. Draft to confirm.
+Chronology needs a durable, hash-chained log of observed writes: which file, which session, in order, each entry numbered. Per-checkpoint captured events are not enough on their own. Settled: a durable log following the companion's journal shape; exact record layout is contract detail.
 
 Two honest limits ship with it and stay: shell writes bypass observation, so an unobserved path yields `unknown`, never a guessed verdict; and the shell-write classifier (turnstile's writer check plus its exclusion list: output capture, `2>&1`, heredocs, `/dev/null`) narrows the blind slice as the log's first capture net without ever closing it. A pass counts alongside a real exit-0 execution in the task history, with the opt-in check that the run touched the changed files.
 
@@ -87,6 +87,14 @@ Marker discipline tightens in one place, learned from turnstile: only registered
 One user-only command: one word, no confirmation step, no mid-gesture display. Rule results and the verdict live on the badge and in the report before the decision; the grant lands as a ledger record with its source, never in the builder's ears.
 
 Overrides stay narrow (n): reviewer-failure denials only. A waiver that clears a lock or a failed run deletes the guarantee; everything else is fixed by work, re-pin, or re-run — all of which the user can always do outside the gate. Revisable later if too tight.
+
+Authority by mode — who moves a transition forward:
+
+- No playbook (`off`, or advisory/steer without one): transitions do not exist. The user grants by chat, as today; the supervisor observes, reviews, and reports.
+- Informed advisory/steer (playbook present): transitions are requestable with recorded results. If the transition declares no approval rule and every check is clean, it advances without summoning anyone. Otherwise the grant comes through the user-only command above.
+- `enforce`: same rule. The modes differ in what runs and what denies (advisory records, steer delivers, enforce refuses) — not in who may advance a clean gate.
+
+Deliberate divergence: the companion requires explicit user approval for every transition outside `enforce`; we advance clean ones on recorded results. A grant with nothing to judge is the critical path this project exists to remove.
 
 ## 11. Locks
 
