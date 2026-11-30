@@ -141,9 +141,9 @@ suspend/journaled pattern and its enforce/flag/off three-position switch
 
 ## 4. Open questions for the Phase 4 contract
 
-Theirs (format §12) — carry forward: built-in parameter overridability;
-override breadth beyond reviewer failure; `extends`; sanctioned reopening
-of locked tests.
+Theirs (format §12) — carry forward: built-in parameter overridability (settled (m): overrides allowed, recorded alongside the pin);
+override breadth beyond reviewer failure (settled (n) 2026-11-29: narrow — reviewer-failure denials only, revisable later); `extends` (settled (o) 2026-11-29: single inheritance only — one parent, no chains; mixins later stay possible as long as resolution stays flat and deterministic); sanctioned reopening
+of locked tests (settled (p) 2026-11-29: reopen re-runs RED from scratch, no silent edits — matches manual practice).
 
 Ours — new, from this audit:
 
@@ -152,21 +152,21 @@ Ours — new, from this audit:
    `/ws-review` but for grants) is undesigned.
 2. **Command execution host.** Who runs `run` commands — the plugin's
    server process, which environment, what timeout (their 600 s default vs
-   our 5-minute reviewer budget) — and how raw output lands in evidence.
+   our 5-minute reviewer budget) — and how raw output lands in evidence. Proposed 2026-11-29: plugin server process, 600 s aligned with theirs, raw output + exit code persisted per rule. Draft to confirm, not decided.
 3. **Write-event log.** They require a durable hash-chained log for
    `written_before`; we have per-checkpoint captured events (A16 step
    events with `files`) but no durable log. Adopt their `events.jsonl`, or
-   derive per-window from existing capture? Their unobserved-path fail-closed
+   derive per-window from existing capture? Proposed 2026-11-29: durable log following theirs — pins and tamper-evidence need it. Draft to confirm, not decided. Their unobserved-path fail-closed
    bites hardest for us: our builders live in shell.
 4. **Stage-entry snapshot mechanism.** Their git-tree-object-via-temp-index
    approach needs git access our plugin lacks; nearest equivalent is hashing
-   the working-diff file set, or the host `vcs` API. Decide in contract.
+   the working-diff file set, or the host `vcs` API. Direction settled 2026-11-29: snapshot as a manifest of paths + content hashes taken with the read tool at stage entry, stored in state — no git internals needed, and it survives uncommitted RED→GREEN flows where HEAD comparison cannot attribute per-stage change.
 5. **Informed-advisory state location.** Extend `.opencode/workflow-state/`
    with `instances/` following their §9 layout, adapted.
 6. **Prompt capture.** They record prompts at submit time independent of
    transcripts; we read the transcript's latest user message. Equivalent
-   today; note as a porting difference, decide if independence is worth a
-   capture step.
+   today; note as a porting difference. Proposed 2026-11-29: transcript read stands until proven otherwise.
+   No capture step is planned.
 
 ## 5. Recommended Phase 4 build order
 
