@@ -1,0 +1,118 @@
+# Workflow Supervisor — Phase 4 Contract (deterministic gates)
+
+Status: draft, not accepted. This is the design the Phase 4 RED suite will be written against. Nothing here is built; no code change is proposed by this document alone.
+
+Inputs: the companion workflow format (adopted nearly whole), our settled positions (a) through (p) in `workflow-supervisor-gap-audit.md`, and the turnstile lessons verified against upstream. Where this document and the companion format disagree, the audit names the divergence and this document follows the audit.
+
+## 1. What Phase 4 is
+
+Today the supervisor observes, reviews, and steers, but the user is the only gate: grants happen by chat, backed by nothing mechanical. Phase 4 adds a gate the plugin enforces — a transition the engine refuses until its rules pass — while leaving everything advisory exactly as it is. Projects without a playbook feel nothing; projects with one get mechanical transitions in `enforce` and informed grants everywhere else.
+
+Out of scope: grants the engine makes on its own (the design assumes the user is present; turnstile's attended/unattended axis is noted but not built), mixins and multiple inheritance (single parent only, per (o)), and any change to the observation and steering layers beyond the mapping in §12.
+
+## 2. Playbooks (definitions)
+
+A playbook is a machine-readable file naming a project's stages, the order they run in, the rules each transition checks, and the commands that prove each gate. We adopt the companion schema, primitives, evaluation order, transition records, pins, ledger shape, and both built-ins (`tdd`, `contract-lock`) nearly whole.
+
+Three deliberate differences, all settled:
+
+- Below `enforce`, a missing or unresolvable playbook is not an error. Review falls back to contract-only with no transitions and the user as the whole gate (a). A playbook that is present upgrades advisory to informed (a2).
+- State and policy live under `.opencode` (`workflow.jsonc`, `workflow-state/`), not `.workflow`. The contract carries the one-line mapping.
+- Built-in parameters are overridable, recorded alongside the pin (m). Inheritance is single-parent only (o).
+
+## 3. Roles (who plays each part)
+
+A playbook names parts; the engine does not invent agents. The binding for this host:
+
+- implementer → `build` (the default primary; same session throughout, per (j))
+- reviewer → `workflow-reviewer` (fresh context per review, unchanged)
+- test runner → `test` (delegated runs as today)
+- committer → `commit` (exclusive commit route as today)
+
+No dedicated per-stage agents: one builder throughout, and the engine switches what that builder may do as stages change (j).
+
+## 4. Policy and the upgrade path
+
+`workflow.jsonc` stays exactly as today and keeps working with no changes — no flag day. A project opts into gates by gaining playbook fields: a pointer to its playbook plus `paths`/`commands` bindings, and only those a playbook requires. Config-free policies stay exactly as today.
+
+The two live projects graduate the same way when they want gates: one pointer line, no rewrite. Filament's playbook follows its existing stage rules; rag-mcp's follows its issue-branch rules. Until then both run unchanged.
+
+## 5. Instances, snapshots, and stage tracking
+
+Enforcement state lives in `.opencode/workflow-state/instances/`, one record per playbook run, following the companion layout. A transition is requested against an instance, never against a bare session.
+
+Every stage entry takes a snapshot: a manifest of file paths plus content hashes, read with the read tool and stored in state. At transition time the engine compares the current tree against the entry manifest — that comparison is what scope checks and per-stage change budgets run on. It works across uncommitted RED→GREEN flows, where comparing against the last commit cannot tell one stage's changes from the next.
+
+## 6. Transition requests and evaluation order
+
+A transition is a request naming the instance, the target stage, and (for question-asks) nothing else the builder can touch. Evaluation runs in fixed order and stops at the first failure:
+
+1. Scope and lock checks against the entry snapshot.
+2. Every deterministic rule, each with its evidence persisted.
+3. The independent review, but only if the deterministic rules passed — reviewer effort never fires on an already-denied transition.
+4. Approval, last, by the user, with every result in hand. Approval rules are optional per transition: clean transitions advance without summoning anyone (f).
+
+The question-ask channel (`/ws-review <question>`, A19) is unchanged by all of this: a judgment-only request whose verdict lands report-only and never reaches the builder.
+
+## 7. The deterministic rules
+
+- `changed`, `artifact`, `diff_budget`: run on the tree versus the entry snapshot. Unconditional ground — shell writes cannot hide from the diff.
+- `run`: the plugin itself executes the pinned command (no model turns), persists exit code, duration, and output keyed by rule ID, and truncates with the truncation marked. Proposed: the plugin's server process, 600 s aligned with the companion default, separate from the reviewer budget. Draft to confirm.
+- `committed`: pairs with denying `git commit` in builder sessions, same project-local deny pattern as the existing fences. Records sign-off and gives later changes a baseline.
+- `written_before` (tests-before-implementation): runs on the durable write log (§8), and only there. Builds last, after every rule above is green.
+
+Strictness is graded with a permissive rollout (l): below `enforce`, an unprovable order records `unknown`, never failed; in `enforce` it denies; and the path to `enforce` is permissive first — journal what would block, then the teeth go on. Authoring warns shell-heavy projects before a chronology rule ever denies a cycle.
+
+## 8. The write log
+
+Chronology needs a durable, hash-chained log of observed writes: which file, which session, in order, each entry numbered. Per-checkpoint captured events are not enough on their own. Proposed: a durable log following the companion's journal shape. Draft to confirm.
+
+Two honest limits ship with it and stay: shell writes bypass observation, so an unobserved path yields `unknown`, never a guessed verdict; and the shell-write classifier (turnstile's writer check plus its exclusion list: output capture, `2>&1`, heredocs, `/dev/null`) narrows the blind slice as the log's first capture net without ever closing it. A pass counts alongside a real exit-0 execution in the task history, with the opt-in check that the run touched the changed files.
+
+## 9. Review inside the gate
+
+The reviewer keeps its current contract (read-only, evidence-bound, stopping rules) and gains the playbook's stage rubrics in its envelope when a playbook is present. Envelope discipline already settled stands: the typed question takes precedence, markings for follow-up and no-op turns keep their order, repeats are reported as previously steered, and unknown is never a violation.
+
+Marker discipline tightens in one place, learned from turnstile: only registered verdict formats flip state; echoes and prose near-misses are journaled, never counted. A machine-readable contract beats a tolerant parser — our two parser dead-letters are the receipt for why.
+
+## 10. Approval
+
+One user-only command: one word, no confirmation step, no mid-gesture display. Rule results and the verdict live on the badge and in the report before the decision; the grant lands as a ledger record with its source, never in the builder's ears.
+
+Overrides stay narrow (n): reviewer-failure denials only. A waiver that clears a lock or a failed run deletes the guarantee; everything else is fixed by work, re-pin, or re-run — all of which the user can always do outside the gate. Revisable later if too tight.
+
+## 11. Locks
+
+Hash manifest at lock time, write-deny through the permission hook, re-verified at every transition. Locks can be wrong, so reopening is sanctioned (p): amend the tests, then re-run the RED gate from scratch on the amended set. No silent edits, no side doors — the cost of fixing a bad lock is proving the new tests fail first.
+
+## 12. The runtime layer around the gate
+
+Everything built in Phases 3–3.1 keeps its place, mapped so the gate neither drops nor doubles it:
+
+- Before any gate spends a review: chore-turn skip, no-op claims-only judging, contract-file routing. Mechanical filters, never a model call in the path.
+- Around delivery: collab/delegate episodes, per-session mute, the one-ride window, wake-on-findings, steering budget counting reviewer-marked repeats, re-arm on progress, visible escalation.
+- Around visibility: settle/defer honesty with blocked-on-user naming, the retained verdict badge, toasts on escalation only.
+- The incident log keeps recording what the machinery did and why, in live events rather than memory.
+
+## 13. Shell containment
+
+Unchanged from (i): shell stays everywhere except inside `enforce` stages that use the ordering rule, where writes must come through observed file tools and the supervisor runs the pinned commands. No global neutering; steady advisory and scaffold work keeps its shell.
+
+## 14. Open mechanics (draft to confirm, not decided)
+
+- Command host environment details beyond process and timeout.
+- Whether prompt capture stays transcript-read (proposed: yes, until proven otherwise).
+- Informed-state location (`instances/` as above).
+- The companion's four carried questions are all settled: parameter overridability (m), override breadth (n), `extends` (o), lock reopening (p). Nothing carried forward undecided.
+
+## 15. Build order
+
+1. Playbook loading, validation, pins; policy `paths`/`commands` bindings; role bindings (§3); `workflow.jsonc` pointer upgrade with both live projects untouched.
+2. Instance state + stage tracking with entry snapshots (§5).
+3. Transition requests + deterministic rules except `written_before`, with per-rule evidence (§§6–7); the collection half kills the dispatched-run class.
+4. Informed advisory on the same evaluation code, `enforced: false`, rubrics to envelope.
+5. `review` + `approval` primitives; the user-only grant surface (§10).
+6. Locks (§11).
+7. `written_before` + durable write log (§8) — last, heaviest.
+
+Each step is independently testable and leaves advisory-only projects untouched. The RED suite for each step goes through the usual ritual: contract tests first, independent review, lock, then implementation.
