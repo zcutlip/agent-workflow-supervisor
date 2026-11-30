@@ -1,5 +1,9 @@
 # workflow-supervisor
 
+<!-- OpenCode brand guidelines: https://opencode.ai/brand -->
+<a href="https://opencode.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/badges/opencode-built-with-a-dark-20.svg"><img alt="Built with OpenCode" src="https://opencode.ai/brand/badges/opencode-built-with-a-light-20.svg" height="20"></picture></a>
+<a href="https://opencode.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/badges/opencode-works-with-a-dark-20.svg"><img alt="Works with OpenCode" src="https://opencode.ai/brand/badges/opencode-works-with-a-light-20.svg" height="20"></picture></a>
+
 Independent-reviewer supervision for coding-agent workflows: per-turn checkpoints, badge verdicts, opt-in steering and gates.
 
 - Every completed turn in an enabled project gets an automatic checkpoint, judged by a fresh-context reviewer against the project's agreed contract — never by the builder's own summary.
