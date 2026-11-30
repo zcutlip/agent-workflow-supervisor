@@ -584,8 +584,11 @@ Failed and skipped reviews also emit the cleared `reviewing` state.
 Status: accepted by the user's "build it now" on 2026-11-26 and implemented
 the same day, deliberately not deferred into Phase 4; the unlocked
 `supervision.test.ts` suite pins the new behavior (94/94 pass, 383
-assertions across six files). Live field validation — a typed question on
-a supervised session — remains outstanding.
+assertions across six files). Live field validation closed 2026-11-30:
+a typed `/ws-review` question on the filament builder session ran a full
+review that answered the question report-only, with nothing delivered to
+the builder — verdict CONCERNS, correctly refusing a GREEN grant for a
+batch still at SCAFFOLD.
 
 The only way to pose a transition question to the reviewer had been a
 message typed to the builder, which a builder reads as authorization to
