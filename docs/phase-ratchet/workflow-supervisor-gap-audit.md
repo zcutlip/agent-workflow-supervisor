@@ -24,7 +24,7 @@ The companion design is the gate engine we deferred: definitions,
 primitives, evaluation order, records, locks. Adopt it as the Phase 4
 foundation nearly whole. What we built and they lack is the soft-side
 runtime layer (delivery, wakes, episodes, muting, visibility); it lives
-around the gate and is unaffected. Three divergences are deliberate and
+around the gate and is unaffected. The divergences below are deliberate and
 already settled: the no-config advisory floor, informed advisory, and
 `.opencode` paths.
 
@@ -53,8 +53,7 @@ the same list with provenance.
    no-config floor already delivers scope-guard-equivalent review.
 5. **Command execution host** — the plugin (deterministic code, no
    model turns) runs the policy-pinned command and persists exit code
-   and output as rule evidence. Settled: execution by the plugin. Proposed: timeout at the companion's 600 s default, separate from the reviewer budget (mechanism settled, timeout draft-to-confirm). Highest-value
-   600 s default, separate from the reviewer budget. Highest-value
+   and output as rule evidence. Settled: execution by the plugin's own server process (i); proposed: 600 s timeout and environment details. Highest-value
    Phase 4 mechanism: it ends the dispatched-run treadmill class.
 6. **Judgment-only ask channel (A19)** — built 2026-11-26, not deferred:
    `/ws-review <question>` rides the typed question into the reviewer
@@ -143,7 +142,7 @@ suspend/journaled pattern and its enforce/flag/off three-position switch
 
 Theirs (format §12) — carry forward: built-in parameter overridability (settled (m): overrides allowed, recorded alongside the pin);
 override breadth beyond reviewer failure (settled (n) 2026-11-29: narrow — reviewer-failure denials only, revisable later); `extends` (settled (o) 2026-11-29: single inheritance only — one parent, no chains; mixins later stay possible as long as resolution stays flat and deterministic); sanctioned reopening
-of locked tests (settled (p) 2026-11-29: reopen re-runs RED from scratch, no silent edits — matches manual practice).
+of locked tests (settled (p) 2026-11-29: reopen re-runs RED from scratch, no silent edits — matches manual practice). Also recorded here for traceability: (b) superseded by (g), no separate authoring agent track; (d) paths stay `.opencode`; (e) runtime layer mapped in the section 3 delta; (h) ask channel built (A19); (q) durable write log.
 
 Ours — new, from this audit:
 
@@ -152,7 +151,7 @@ Ours — new, from this audit:
    `/ws-review` but for grants) is undesigned.
 2. **Command execution host.** Who runs `run` commands — the plugin's
    server process, which environment, what timeout (their 600 s default vs
-   our 5-minute reviewer budget) — and how raw output lands in evidence. Proposed 2026-11-29: plugin server process, 600 s aligned with theirs, raw output + exit code persisted per rule. Draft to confirm, not decided.
+   our 5-minute reviewer budget) — and how raw output lands in evidence. Settled: plugin server process executes the command; proposed: 600 s and environment details.
 3. **Write-event log.** They require a durable hash-chained log for
    `written_before`; we have per-checkpoint captured events (A16 step
    events with `files`) but no durable log. Adopt their `events.jsonl`, or
@@ -210,11 +209,7 @@ order:
   test execution in the task history, plus an opt-in check that the tests
   run actually touch the files changed. Our treadmill problem, solved —
   lift nearly whole.
-- **Contracted markers.** An exact marker from a marker-contracted emitter flips state; echoes are suppressed and malformed markers are treated as absent. Their answer to the
-  state; echoes are journaled `suppressed`. Their answer to the
-  prose-signal class that bit us twice (unmarked and heading-variant
-  verdicts our parser missed) — a machine-readable contract beats a
-  tolerant parser.
+- **Contracted markers.** An exact marker from a marker-contracted emitter flips state; echoes are suppressed and malformed markers are treated as absent — a machine-readable contract beats a tolerant parser.
 - **Channel-checked approvals.** Waivers count only from the user's own
   prompt, never agent text. Independent confirmation of our user-only
   approval-route decision.
