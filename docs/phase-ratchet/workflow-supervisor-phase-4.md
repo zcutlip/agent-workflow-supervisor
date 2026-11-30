@@ -144,8 +144,6 @@ Traceability for the RED suite: every settled position and where this contract c
 - (g) definition-authoring skill → §2 differences and §15 step 1.
 - (h) judgment-only ask channel → §6 (unchanged A19; report-only).
 - (i) stage-scoped shell containment, including supervisor-executed `run` commands (mechanism settled; timeout/env proposed) → §13 and §7 `run`.
-- (b) superseded by (g): no separate authoring agent track.
-- (q) durable write log → §8.
 - (j) no dedicated per-stage agents → §3.
 - (k) advisory cross-stage help → §9 (non-enforcing scope on every informed checkpoint).
 - (l) graded strictness + permissive rollout → §§7–8.
@@ -156,5 +154,4 @@ Traceability for the RED suite: every settled position and where this contract c
 - (d) paths stay `.opencode` → §§2, 4, 5.
 - (e) runtime layer around the gate → §12.
 - (b) superseded by (g): no separate authoring agent track.
-- (h) judgment-only ask channel → §6.
 - (q) durable write log → §8.
