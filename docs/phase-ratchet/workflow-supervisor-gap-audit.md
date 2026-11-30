@@ -53,7 +53,7 @@ the same list with provenance.
    no-config floor already delivers scope-guard-equivalent review.
 5. **Command execution host** — the plugin (deterministic code, no
    model turns) runs the policy-pinned command and persists exit code
-   and output as rule evidence; timeout aligned with the companion's
+   and output as rule evidence. Settled: execution by the plugin. Proposed: timeout at the companion's 600 s default, separate from the reviewer budget (mechanism settled, timeout draft-to-confirm). Highest-value
    600 s default, separate from the reviewer budget. Highest-value
    Phase 4 mechanism: it ends the dispatched-run treadmill class.
 6. **Judgment-only ask channel (A19)** — built 2026-11-26, not deferred:
@@ -112,7 +112,7 @@ suspend/journaled pattern and its enforce/flag/off three-position switch
 | Informed advisory: rules evaluated non-enforcing, results recorded `enforced: false`, stage rubrics to the reviewer envelope | Format §7 | Already settled as a2 (2026-11-25): definition present in advisory upgrades the mode; grant decisions stop resting on silence and quoted numbers. |
 | Approval-surface requirement: no builder tool call, scheduled prompt, cross-session message, or subagent report may produce an approval; every approval recorded with source; override limited to reviewer-failure denials | Format §6.2–§6.3 | The authority rule for Phase 4's `approval` primitive. We have no approval surface today — the user grants by chat. |
 | Severity rubric keyed to consequence: blocking = wrongly granted transition or violated lock; major = misleads a transition decision or forces rework; minor = else; only blocking+major delivered | Glossary, §6 | Sharpens our 2026-11-22 rubric by tying `blocking` to transitions/locks; matches our A14 delivery gate. Their finding-`repeats` IDs formalize our "previously steered, still unresolved" convention. |
-| Verdict vocabulary and checkpoint-ID formula | Glossary, §9.4 | Identical to ours (`SUPPORTS_TRANSITION | CONCERNS | INSUFFICIENT_EVIDENCE | NOT_REQUESTED`; ID = hash of session+trigger+evidence) — no divergence, confirm and cite theirs. |
+| Verdict vocabulary and checkpoint-ID formula | Glossary, §9.4 | Verdicts identical to ours (`SUPPORTS_TRANSITION | CONCERNS | INSUFFICIENT_EVIDENCE | NOT_REQUESTED`) — confirmed, cite theirs. IDs differ: ours stays `cp-`-prefixed NUL-joined for continuity with deployed state; theirs is bare-hex JSON-array hash — recorded divergence. |
 | Config-read hardening: containment via realpath at read time, regular-files-only, 1 MiB cap, UTF-8, hash-over-bytes | Format §2.1 | Our policy loader validates shape but not size/encoding/symlink-at-read. Cheap hardening, adopt. |
 | Envelope lists which rules were mechanically verified | Format §7 | The reviewer never assumes the gate checked something it did not — same principle as our envelope-completeness flags. |
 | `supervision: attended | unattended` (unattended requires enforce; user-needed things escalate) | Format §3.1 | We have no such axis; our wake design implicitly assumes attended. Needed before any autonomous grant. |
@@ -210,7 +210,7 @@ order:
   test execution in the task history, plus an opt-in check that the tests
   run actually touch the files changed. Our treadmill problem, solved —
   lift nearly whole.
-- **Contracted markers.** Only registered `GATE:`/`VERDICT:` formats flip
+- **Contracted markers.** An exact marker from a marker-contracted emitter flips state; echoes are suppressed and malformed markers are treated as absent. Their answer to the
   state; echoes are journaled `suppressed`. Their answer to the
   prose-signal class that bit us twice (unmarked and heading-variant
   verdicts our parser missed) — a machine-readable contract beats a

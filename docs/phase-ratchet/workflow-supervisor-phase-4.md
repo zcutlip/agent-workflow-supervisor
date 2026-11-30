@@ -8,17 +8,20 @@ Inputs: the companion workflow format (adopted nearly whole), our settled positi
 
 Today the supervisor observes, reviews, and steers, but the user is the only gate: grants happen by chat, backed by nothing mechanical. Phase 4 adds a gate the plugin enforces — a transition the engine refuses until its rules pass — while leaving everything advisory exactly as it is. Projects without a playbook feel nothing; projects with one get mechanical transitions in `enforce` and informed grants everywhere else.
 
-Out of scope: grants the engine makes on its own (the design assumes the user is present; turnstile's attended/unattended axis is noted but not built), mixins and multiple inheritance (single parent only, per (o)), and any change to the observation and steering layers beyond the mapping in §12.
+Out of scope: grants the engine makes on their own (the design assumes the user is present; the companion's `supervision` attended/unattended field is deferred as a deliberate divergence — attended operation is assumed throughout), mixins and multiple inheritance (single parent only, per (o)), and any change to the observation and steering layers beyond the mapping in §12.
 
 ## 2. Playbooks (definitions)
 
-A playbook is a machine-readable file naming a project's stages, the order they run in, the rules each transition checks, and the commands that prove each gate. We adopt the companion schema, primitives, evaluation order, transition records, pins, ledger shape, and both built-ins (`tdd`, `contract-lock`) nearly whole.
+A playbook is a machine-readable file naming a project's stages, the order they run in, the rules each transition checks, and the commands that prove each gate. We adopt the companion schema, primitives, evaluation order, transition records, pins, ledger shape, and all four built-ins (`tdd`, `bug-fix`, `scope-guard`, `contract-lock`) nearly whole.
 
 Three deliberate differences, all settled:
 
 - Below `enforce`, a missing or unresolvable playbook is not an error. Review falls back to contract-only with no transitions and the user as the whole gate (a). A playbook that is present upgrades advisory to informed (a2).
 - State and policy live under `.opencode` (`workflow.jsonc`, `workflow-state/`), not `.workflow`. The contract carries the one-line mapping.
-- Built-in parameters are overridable, recorded alongside the pin (m). Inheritance is single-parent only (o).
+- Built-in parameters are overridable, recorded alongside the pin (m). Inheritance is one parent with no transitive chains; resolution stays flat and deterministic (o).
+- Terminology: this contract says playbook where the companion says definition; they name the same file. Recorded as a deliberate divergence from the adopted glossary.
+- The resting default is scope-guard (c): contract-only review with optional off, named by the `scope-guard` built-in.
+- Authoring follows (g): the skill drafts from the nearest built-in, the user approves before pins, and hand or third-party authoring stays valid. The skill and its catalogue ship as a build step with its own contract tests.
 
 ## 3. Roles (who plays each part)
 
@@ -42,10 +45,12 @@ The two live projects graduate the same way when they want gates: one pointer li
 Enforcement state lives in `.opencode/workflow-state/instances/`, one record per playbook run, following the companion layout. A transition is requested against an instance, never against a bare session.
 
 Every stage entry takes a snapshot: a manifest of file paths plus content hashes, read with the read tool and stored in state. At transition time the engine compares the current tree against the entry manifest — that comparison is what scope checks and per-stage change budgets run on. It works across uncommitted RED→GREEN flows, where comparing against the last commit cannot tell one stage's changes from the next.
+Instance lifecycle follows the companion: start records the adoption baseline, pins the definition and policy, evaluates `start` rules, takes `start` locks, enters `initial`, and begins cycle 1; entering a terminal stage sets ended and supervision stops with it — no turn checkpoints, while an explicit user-requested review still runs; restart happens only by the user start command with the ended instance kept on disk for audit; `current` names the most recent instance, and starting while one is active is refused.
+Checkpoint IDs keep the existing `cp-`-prefixed NUL-joined formula for continuity with deployed state — a deliberate divergence from the companion's bare-hex JSON-array hash.
 
 ## 6. Transition requests and evaluation order
 
-A transition is a request naming the instance, the target stage, and (for question-asks) nothing else the builder can touch. Evaluation runs in fixed order and stops at the first failure:
+A transition is a request naming the instance, the target stage, and (for question-asks) nothing else the builder can touch. Evaluation runs in fixed order; every deterministic rule runs and every failure is recorded:
 
 1. Scope and lock checks against the entry snapshot.
 2. Every deterministic rule, each with its evidence persisted.
@@ -56,12 +61,13 @@ The question-ask channel (`/ws-review <question>`, A19) is unchanged by all of t
 
 ## 7. The deterministic rules
 
-- `changed`, `artifact`, `diff_budget`: run on the tree versus the entry snapshot. Unconditional ground — shell writes cannot hide from the diff.
-- `run`: the plugin itself executes the pinned command (no model turns), persists exit code, duration, and output keyed by rule ID, and truncates with the truncation marked. Proposed: the plugin's server process, 600 s aligned with the companion default, separate from the reviewer budget. Draft to confirm.
+- `changed`: files in the role changed during the current cycle — one pass through a repeating part, e.g. one red-green-refactor loop; instance start begins cycle 1, transitions into `starts_cycle` stages begin the next, retries stay in-cycle. `diff_budget`: changes since stage entry against the entry snapshot. `artifact`: the file as it stands — exists and meets its constraints, never a diff. `committed`: tracked, identical to `HEAD`, none untracked or modified (plus the `since: "stage"` form). `written_before` is cycle-scoped with `changed`; the implicit scope and lock checks are stage-scoped.
+- `run`: the plugin itself executes the pinned command (no model turns), persists exit code, duration, and output keyed by rule ID, and truncates with the truncation marked. Settled: execution by the plugin's own server process (i). Proposed: 600 s aligned with the companion default, separate from the reviewer budget; environment details beyond that. Draft to confirm the proposed parts.
 - `committed`: pairs with denying `git commit` in builder sessions, same project-local deny pattern as the existing fences. Records sign-off and gives later changes a baseline.
 - `written_before` (tests-before-implementation): runs on the durable write log (§8), and only there. Builds last, after every rule above is green.
 
 Strictness is graded with a permissive rollout (l): below `enforce`, an unprovable order records `unknown`, never failed; in `enforce` it denies; and the path to `enforce` is permissive first — journal what would block, then the teeth go on. Authoring warns shell-heavy projects before a chronology rule ever denies a cycle.
+Actor identity never decides a rule: gates run on what changed and when, never who. Unattributed changes default to the stage owner with their origin disclosed; the user's own out-of-band work is exempt from audit.
 
 ## 8. The write log
 
@@ -72,6 +78,7 @@ Two honest limits ship with it and stay: shell writes bypass observation, so an 
 ## 9. Review inside the gate
 
 The reviewer keeps its current contract (read-only, evidence-bound, stopping rules) and gains the playbook's stage rubrics in its envelope when a playbook is present. Envelope discipline already settled stands: the typed question takes precedence, markings for follow-up and no-op turns keep their order, repeats are reported as previously steered, and unknown is never a violation.
+Every informed-advisory checkpoint runs the scope evaluation non-enforcing with results persisted, so streams-crossed arrives as a finding with files named instead of requiring a diff walk (k). The reviewer envelope lists which rules were mechanically verified on each transition.
 
 Marker discipline tightens in one place, learned from turnstile: only registered verdict formats flip state; echoes and prose near-misses are journaled, never counted. A machine-readable contract beats a tolerant parser — our two parser dead-letters are the receipt for why.
 
@@ -83,13 +90,14 @@ Overrides stay narrow (n): reviewer-failure denials only. A waiver that clears a
 
 ## 11. Locks
 
-Hash manifest at lock time, write-deny through the permission hook, re-verified at every transition. Locks can be wrong, so reopening is sanctioned (p): amend the tests, then re-run the RED gate from scratch on the amended set. No silent edits, no side doors — the cost of fixing a bad lock is proving the new tests fail first.
+Hash manifest at lock time, write-deny through the permission hook, re-verified at every transition. Locks can be wrong, so reopening is sanctioned (p) through an explicit user-authorized reopen: the user authorizes, the engine grants a temporary write permission scoped to the locked paths, resets the stage/cycle to RED entry, requires the RED gate evidence on the amended set, and writes the replacement manifest. No silent edits, no side doors — the cost of fixing a bad lock is proving the new tests fail first.
 
 ## 12. The runtime layer around the gate
 
 Everything built in Phases 3–3.1 keeps its place, mapped so the gate neither drops nor doubles it:
 
 - Before any gate spends a review: chore-turn skip, no-op claims-only judging, contract-file routing. Mechanical filters, never a model call in the path.
+- Stage-driven routing: stage declarations gain `driven: user | agent` (Phase 3 routing). User-driven stages suspend per-turn automatics with findings to the user channel; agent-driven stages keep queue and wake. This supersedes the contract-file routing proxy, which was explicitly interim (A7). Collab switches off automatically at every stage transition.
 - Around delivery: collab/delegate episodes, per-session mute, the one-ride window, wake-on-findings, steering budget counting reviewer-marked repeats, re-arm on progress, visible escalation.
 - Around visibility: settle/defer honesty with blocked-on-user naming, the retained verdict badge, toasts on escalation only.
 - The incident log keeps recording what the machinery did and why, in live events rather than memory.
@@ -107,8 +115,8 @@ Unchanged from (i): shell stays everywhere except inside `enforce` stages that u
 
 ## 15. Build order
 
-1. Playbook loading, validation, pins; policy `paths`/`commands` bindings; role bindings (§3); `workflow.jsonc` pointer upgrade with both live projects untouched.
-2. Instance state + stage tracking with entry snapshots (§5).
+1. Playbook loading, validation, pins; policy `paths`/`commands` bindings; role bindings (§3); config-read hardening (containment, regular-files-only, size cap, UTF-8, hash-over-bytes); definition-authoring contract with its own tests (g); `workflow.jsonc` pointer upgrade with both live projects untouched.
+2. Instance state + stage tracking with entry snapshots (§5); terminal lifecycle (start, terminal end, explicit review, current instance, restart); state mutex, atomic writes, exclusive-create claims, and hash-chained ledger.
 3. Transition requests + deterministic rules except `written_before`, with per-rule evidence (§§6–7); the collection half kills the dispatched-run class.
 4. Informed advisory on the same evaluation code, `enforced: false`, rubrics to envelope.
 5. `review` + `approval` primitives; the user-only grant surface (§10).
@@ -116,3 +124,24 @@ Unchanged from (i): shell stays everywhere except inside `enforce` stages that u
 7. `written_before` + durable write log (§8) — last, heaviest.
 
 Each step is independently testable and leaves advisory-only projects untouched. The RED suite for each step goes through the usual ritual: contract tests first, independent review, lock, then implementation.
+
+## 16. Settled-positions register
+
+Traceability for the RED suite: every settled position and where this contract carries it.
+
+- (a) no-config floor → §§2, 4 (missing playbook is not an error below `enforce`).
+- (a2) informed advisory → §§2, 4, 9 (playbook upgrades the mode; rubrics to envelope; results `enforced: false`).
+- (c) scope-guard resting default → §2 (`scope-guard` built-in; optional off).
+- (f) approval surface → §10 (user-only command; ledger record; optional rules).
+- (g) definition-authoring skill → §2 differences and §15 step 1.
+- (h) judgment-only ask channel → §6 (unchanged A19; report-only).
+- (i) stage-scoped shell containment → §13 and §7 `run`.
+- (j) no dedicated per-stage agents → §3.
+- (k) advisory cross-stage help → §9 (non-enforcing scope on every informed checkpoint).
+- (l) graded strictness + permissive rollout → §§7–8.
+- (m) overridable built-in parameters → §2.
+- (n) narrow overrides → §10.
+- (o) single inheritance, flat resolution → §2.
+- (p) sanctioned lock reopening → §11.
+- (d) paths stay `.opencode` → §§2, 4, 5.
+- (e) runtime layer around the gate → §12.
