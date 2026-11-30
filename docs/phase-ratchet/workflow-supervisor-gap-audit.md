@@ -1,7 +1,7 @@
 # Workflow Supervisor — Gap Audit Against the Companion Design
 
 Status: drafted 2026-11-25. Compares the companion project's three shared
-documents (`claude-port/glossary.md`, `workflow-catalog.md`,
+documents (vendored at `docs/claude-port/glossary.md`, `workflow-catalog.md`,
 `workflow-format.md`) against this repo's requirements
 (`workflow-supervisor-requirements.md`), phase docs, and the live plugin
 (Phases 1–3, amendments A4–A19). Input to the Phase 4 contract; no code
