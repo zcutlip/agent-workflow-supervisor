@@ -126,7 +126,7 @@ describe("definition resolution", () => {
   })
 
   test("role bindings resolve playbook roles to host agents", async () => {
-    const { resolveRoles } = await import("./definition.ts")
+    const { resolveRoles, resolveDefinition } = await import("./definition.ts")
     const directory = await temporaryDirectory()
     const found = await resolveDefinition({ name: "tdd", directory, mode: "enforce" })
     const roles = resolveRoles(found.definition)

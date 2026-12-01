@@ -124,8 +124,8 @@ describe("deterministic rules", () => {
 
   test("written_before grades observed order and unknown for unobserved paths", async () => {
     const { gradeWrittenBefore } = await import("./rules.ts")
-    expect(gradeWrittenBefore({ order: ["test.ts", "impl.ts"] }).result).toBe("pass")
-    expect(gradeWrittenBefore({ order: ["impl.ts", "test.ts"] }).result).toBe("fail")
+    expect(gradeWrittenBefore({ order: ["test/x.test.ts", "src/x.ts"] }).result).toBe("pass")
+    expect(gradeWrittenBefore({ order: ["src/x.ts", "test/x.test.ts"] }).result).toBe("fail")
   })
 
   test("unobserved chronology is unknown below enforce and denied in enforce", async () => {
