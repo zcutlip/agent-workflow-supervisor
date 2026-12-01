@@ -165,3 +165,14 @@ RED suite locked 2026-11-30 after independent gate review
 RED at lock: 30 tests, 0 pass, 30 fail (28 missing-module, 1 live
 PolicyError, 1 envelope assertion). Amendments henceforth recorded, never
 silently rewritten.
+
+Amendment A1 (2026-11-30, pre-implementation): two test-side fixes, no
+contract change. (1) definition.test.ts role-bindings test referenced an
+unimported `resolveDefinition` (ReferenceError); fixed the import.
+(2) transition.test.ts used the unrealistic filename `test.ts`, which no
+test-file matcher should recognize; switched to `test/x.test.ts` vs
+`src/x.ts`. New hashes: `definition.test.ts`
+07f9323579f3998ef30faa62d99d192e3079affa55a27bfcf5620367a5d45e0a,
+`transition.test.ts`
+57f837f10fb6863ac27221a7fc36536478f9ed2a196a505907bba722bb5c49c6.
+GREEN at A1: 124/124 pass, 460 assertions, all 8 files.
