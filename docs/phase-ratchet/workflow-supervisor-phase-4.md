@@ -275,3 +275,18 @@ findings — the audit re-ran the suite itself and confirmed the A6
 evidence (149/96/53, 387 assertions; 51 missing-module; 2 live policy
 with the command-first fix verified; hash matching the lock record).
 Gate and audit verdicts agree.
+Implementation (2026-11-30): `definition.ts` built against the locked
+suite (built-ins verbatim, full §8 validation, tier search with the
+no-config floor, §2.3 pins, §2.1 hardening, single-parent extends,
+host part bindings, by-primitive-type overrides) plus the additive
+policy `paths`/`commands` bindings. Three corrections made during the
+build, all disclosed: name-vs-file check moved last (the companion
+prescribes no §8 order); user-tier containment retargeted to the user
+root per §2.1's user-tier exemption; and the artifact rule's nested spec
+gained unknown-field rejection plus a role-or-path requirement after
+the implementation gate's CONCERNS finding. Implementation gate: two
+rounds — CONCERNS (artifact hole), then SUPPORTS_TRANSITION on the
+follow-up with the finding path-traced and closed
+(docs/phase-ratchet/increment-1-implementation-gate.md). Suite green
+throughout: 149/149, 493 assertions, no locked file touched. Increment
+1 complete per the plan's ritual.
