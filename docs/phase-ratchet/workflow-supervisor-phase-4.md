@@ -220,3 +220,14 @@ the live grant verification was sequenced before its own wiring.
 
 Amendment A4 (2026-11-30, mapping `(g)`): authoring/catalogue moves to
 §15 step 2 in the amended order.
+
+Lock A5 (2026-11-30, Increment 1 RED suite): definitions core locked
+after an independent gate review returned SUPPORTS_TRANSITION with no
+findings (docs/phase-ratchet/increment-1-red-gate.md).
+`src/plugins/workflow-supervisor/definitions.test.ts` sha256
+a3a556d01096d9b9451bc90c5d3b5664a80a07480b4a102a49018b745736f954.
+RED at lock: 51 tests — 49 failing on the missing ./definition.ts
+module (47) and live policy rejections of the paths/commands bindings
+(2), 2 regression guards green by design; the 94 pre-existing tests
+all green. Amendments henceforth recorded with a fresh RED run and new
+hashes before implementation resumes.
