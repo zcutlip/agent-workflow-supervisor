@@ -1,67 +1,56 @@
 # Workflow Supervisor — Phase 4 Build Plan Audit
 
-Status: **NOT READY TO ACCEPT yet — close, and the cleanup is verified, but two gate/sequencing defects remain.** Second-pass review of the revised plan and supersession changes, audited 2026-11-30. This report supersedes the first-pass findings and resolution annotations.
+Status: **NOT READY TO ACCEPT yet — the substantive corrections landed, but the 11-increment renumbering is only half applied.** Third-pass review, audited 2026-11-30. This report supersedes the second-pass findings and resolution annotations.
 
-Scope: review the revised `docs/phase-ratchet/workflow-supervisor-phase-4-plan.md`, its contract amendment, the superseded-suite disposition, and the claimed resolutions in the first-pass audit.
+Scope: review the latest changes to `docs/phase-ratchet/workflow-supervisor-phase-4-plan.md` and `docs/phase-ratchet/workflow-supervisor-phase-4.md` against the remaining second-pass findings.
 
 ## Baseline verified
 
-- `bun test src/plugins/workflow-supervisor`: **94/94 pass, 383 assertions, 6 files, 0 failures**. Four non-failure reviewer-archive log lines were emitted.
-- Both superseded suites are moved out of the runner into `docs/phase-ratchet/superseded/`.
-- All seven first-attempt scaffold modules are deleted.
-- `policy.ts` and `reviewer.ts` are unchanged in this revision, as the supersession text claims.
+- No code changed in this revision; the previously verified **94/94 tests, 383 assertions, 6 files** baseline remains applicable.
 - `git diff --check` is clean.
+- The superseded suites remain outside the runner and the seven first-attempt scaffold modules remain deleted.
 
-## Blocking findings
+## Blocking finding
 
-~~1. **The implementation-review gate does not require the implementation as evidence.** “Both gate types” receive only suite files, contract sections, and raw RED output (`docs/phase-ratchet/workflow-supervisor-phase-4-plan.md:29-40`). An implementation reviewer also needs the implementation diff/commit, raw GREEN/full-suite output, and any required live-verification evidence. Both gates also appear to use the same `<increment>-gate.md` path, risking the implementation review overwriting the RED review.~~
-   - ~~**Minimum correction:** define separate RED and implementation input lists and separate artifacts, such as `<increment>-red-gate.md` and `<increment>-implementation-gate.md`.~~
-  - **Resolved:** 2026-11-30 19:26
-  - **Resolution:** Plan now defines separate input lists (RED vs implementation diff, GREEN output, live evidence) and separate gate files.
-
-~~2. **Increment 10 is now the big-bang integration the plan was meant to avoid.** It wires all previous increments, changes stage routing, verifies every preserved runtime behavior, and runs the full end-to-end gate (`docs/phase-ratchet/workflow-supervisor-phase-4-plan.md:206-224`). Meanwhile Increment 7 already requires a live supervised grant path before that integration exists (`:163-177`), so the sequencing is internally inconsistent.~~
-   - ~~**Minimum correction:** split Increment 10 into at least core runtime wiring and end-to-end verification; either move Increment 7’s live grant verification into that integration work or explicitly give Increment 7 its own minimal production wiring.~~
-  - **Resolved:** 2026-11-30 19:26
-  - **Resolution:** Increment 10 split into core wiring and new increment 11 (end-to-end gate plus live grant verification); increment 7 internal-only, its live verification owned by 11.
+1. **The contract still specifies 10 increments while the plan and Amendment A3 specify 11.** The §15 header says “7 steps → 10” (`docs/phase-ratchet/workflow-supervisor-phase-4.md:124-127`), and its body still combines runtime integration and the end-to-end gate in step 10 (`:147-151`). Amendment A3 says there are 11 (`:217-222`), matching the plan’s separate Increments 10 and 11 (`docs/phase-ratchet/workflow-supervisor-phase-4-plan.md:216-246`).
+   - **Minimum correction:** change the §15 header to 11 increments and split its body into step 10 core runtime wiring and step 11 end-to-end gate plus live grant-path verification.
 
 ## Major findings
 
-~~3. **Increment 4 accidentally stops excluding `written_before`.** Its title says “deterministic rules (except `run`)” (`docs/phase-ratchet/workflow-supervisor-phase-4-plan.md:119-133`), and amended contract step 4 repeats that wording (`docs/phase-ratchet/workflow-supervisor-phase-4.md:136-137`), but `written_before` is deferred to Increment 9.~~
-   - ~~**Minimum correction:** say “except `run` and `written_before`” in both places.~~
-  - **Resolved:** 2026-11-30 19:26
-  - **Resolution:** Both titles now read “except `run` and `written_before`.”
+2. **Increment 10 is labelled “Internal-only” despite explicitly requiring production wiring.** It says “Internal-only” at `docs/phase-ratchet/workflow-supervisor-phase-4-plan.md:216-218`, then requires behavior reachable from the running server at `:230-231`.
+   - **Minimum correction:** remove “Internal-only”; label it production integration with live wiring verification, reserving the full supervised end-to-end gate for Increment 11.
 
-~~4. **The supersession amendment is not recorded where the plan’s own rules require it.** The plan calls it a contract amendment “recorded here” (`docs/phase-ratchet/workflow-supervisor-phase-4-plan.md:49-63`), but the contract’s lock record still ends at A1 (`docs/phase-ratchet/workflow-supervisor-phase-4.md:179-198`). Rule 6 requires amendments in the contract with original wording, new wording, reason, and fresh RED evidence (`docs/phase-ratchet/workflow-supervisor-phase-4-plan.md:24-27`).~~
-   - ~~**Minimum correction:** add an A2 supersession entry to the contract’s lock record with the old/new disposition and reason, and state explicitly why a fresh RED run is not applicable to a retired suite; include the verified 94/94 baseline instead.~~
-  - **Resolved:** 2026-11-30 19:26
-  - **Resolution:** A2 supersession recorded in the contract lock record with old/new disposition, reason, and the 94/94 baseline in place of a RED run.
+3. **The plan’s §15 references are off by one throughout Increments 2–9.** The plan now has 11 increments, but its contract references still use the old numbering:
+   - Increment 2 → currently step 1, should be step 2 (`docs/phase-ratchet/workflow-supervisor-phase-4-plan.md:103-104`).
+   - Increment 3 → step 2, should be step 3 (`:114-115`).
+   - Increment 4 → step 3, should be step 4 (`:129-130`).
+   - Increment 5 → step 3, should be step 5 (`:145-147`).
+   - Increment 6 → step 4, should be step 6 (`:160-162`).
+   - Increment 7 → step 5, should be step 7 (`:173-175`).
+   - Increment 8 → step 6, should be step 8 (`:189-190`).
+   - Increment 9 → step 7, should be step 9 (`:201-203`).
+   - **Minimum correction:** update every reference to its current increment number; Increment 1’s reference is already correct.
 
-~~5. **The acceptance criteria still leave room for simplified primitives.** Increment 4 omits `changed.min_files`, `committed.min_files`, and `diff_budget.roles` (`docs/phase-ratchet/workflow-supervisor-phase-4-plan.md:127-131`); Increment 5 describes `expect` only as “exit code,” not `"pass" | "fail" | integer` (`:139-145`). The built-in “exact” port names stages/rules/locks but not roles, scope, or descriptions (`:69-74`). These are all part of the adopted companion primitives (`docs/claude-port/workflow-format.md:389-396`).~~
-   - ~~**Minimum correction:** add the full parameter sets and exact built-in roles/scope/descriptions to the relevant RED-suite requirements.~~
-  - **Resolved:** 2026-11-30 19:26
-  - **Resolution:** Full parameter sets (`min_files`, `roles`, `expect` union) and roles/scope/descriptions now required in increments 1, 4, 5.
+## Minor finding
 
-## Minor findings
+4. **The contract’s opening status still contradicts its new Status section.** Line 3 says “Nothing here is built” (`docs/phase-ratchet/workflow-supervisor-phase-4.md:3`), while `:180-184` says implementation has begun and the first-attempt scaffolding is removed. The second-pass resolution annotation claimed this was fixed, but only the new section was added.
+   - **Minimum correction:** replace the opening sentence with the begun/scaffolding-removed wording, or remove the duplicate status statement.
 
-~~6. **The new final increment is misnumbered as step 8 in three places.** `docs/phase-ratchet/workflow-supervisor-phase-4-plan.md:207` and `:228-230`, plus `docs/phase-ratchet/workflow-supervisor-phase-4.md:124-127`, call runtime integration step 8 although it is Increment 10.~~
-   - ~~**Minimum correction:** use “Increment 10” or “new final increment” consistently.~~
-  - **Resolved:** 2026-11-30 19:26
-  - **Resolution:** Final increments numbered 10 and 11 in both documents; contract §15 amended to the 11-increment order.
+## Second-pass findings verified resolved
 
-~~7. **Two contract references remain stale.**~~
-   - ~~`docs/phase-ratchet/workflow-supervisor-phase-4.md:3` still says “Nothing here is built,” while the playbook policy field and reviewer verified-rules line intentionally remain.~~
-   - ~~`docs/phase-ratchet/workflow-supervisor-phase-4.md:164` still maps authoring `(g)` to §15 step 1; it is now Increment 2.~~
-   - ~~**Minimum correction:** qualify the status line as “implementation has begun; the first-attempt scaffolding is removed,” and change `(g)` to §15 step 2.~~
-  - **Resolved:** 2026-11-30 19:26
-  - **Resolution:** Status line carries the begun/scaffolding-removed wording; `(g)` maps to §15 step 2.
+- RED and implementation gates now have separate inputs and separate report paths.
+- Increment 7 is internal-only, with live grant verification moved to Increment 11.
+- `written_before` is excluded from Increment 4 in both documents.
+- Full primitive parameters and exact built-in roles/scope/descriptions are now required.
+- Amendments A2–A4 are recorded in the contract.
+- The timeout, unattended-operation, lock-date, upgrade-path, and `(g)` mapping corrections are present.
 
-## First-pass findings verified resolved
+## Earlier findings still verified resolved
 
-- The RED/green boundary contradiction is fixed: the full suite is green at increment boundaries, with only the new increment’s tests allowed to fail during RED.
-- The superseded suites are out of the runner, the seven scaffold modules are deleted, and the resulting 94-test baseline passes.
-- Schema fidelity, pin re-resolution/mismatch/reload, negative transition and grant tests, exact built-in expectations, and the fresh-RED amendment rule are now present.
+- The full suite is green at increment boundaries, with only the new increment’s tests allowed to fail during RED.
+- The superseded suites are outside the runner and the seven scaffold modules are deleted.
+- Schema fidelity, pin re-resolution/mismatch/reload, negative transition and grant tests, exact built-in expectations, and the fresh-RED amendment rule are present.
 - Contract §12 has an explicit owner in the runtime-integration increment.
-- The timeout, unattended-operation, lock-date, and upgrade-path wording mismatches are corrected.
 
 ## What should remain unchanged
 
