@@ -1,9 +1,8 @@
 # Workflow Supervisor — Phase 4 Build Plan
 
-Status: proposed, not accepted. The execution order for the Phase 4
-contract (`workflow-supervisor-phase-4.md`). Second revision, written
-2026-11-30 after the plan audit found process contradictions, missing
-integration, and re-bundled increments in the first version.
+Status: accepted 2026-11-30 after three audit passes. The execution order
+for the Phase 4 contract. The prior bundled attempt is superseded; the
+eleven increments below are the build order.
 
 ## The rules for every increment
 
