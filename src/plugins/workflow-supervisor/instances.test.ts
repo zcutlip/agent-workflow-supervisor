@@ -34,7 +34,7 @@
 // ./instances.ts modules. No implementation exists for any of them.
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { cleanupTemporaryDirectories, temporaryDirectory } from "./contract-support.ts"
 
@@ -58,8 +58,8 @@ async function gitWorktree(): Promise<string> {
   await writeFile(join(worktree, ".gitignore"), "ignored.log\n")
   await writeFile(join(worktree, "ignored.log"), "noise\n")
   await git(worktree, "init")
-  await git(worktree, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
-  await git(worktree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "init")
+  await git(worktree, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "add", "-A")
+  await git(worktree, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-m", "init")
   return worktree
 }
 
@@ -74,7 +74,9 @@ describe("state root, ledger, mutex, claims", () => {
     const root = join(worktree, STATE_ROOT)
     await ensureStateRoot(worktree)
     expect(await readFile(join(root, ".gitignore"), "utf8")).toBe("*\n")
-    expect(await Bun.file(join(root, "instances")).exists()).toBe(true)
+    // Bun.file(dir).exists() is false for directories on this runtime —
+    // assert through stat instead.
+    expect((await stat(join(root, "instances"))).isDirectory()).toBe(true)
     await writeFile(join(root, ".gitignore"), "wrong\n")
     await ensureStateRoot(worktree)
     expect(await readFile(join(root, ".gitignore"), "utf8")).toBe("*\n")
@@ -442,7 +444,18 @@ describe("instances and snapshots", () => {
     await writeFile(join(worktree, "new.txt"), "new\n")
     await rm(join(worktree, "sub", "b.txt"))
     await git(worktree, "add", "-A")
-    await git(worktree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "second")
+    await git(
+      worktree,
+      "-c",
+      "user.email=t@t",
+      "-c",
+      "user.name=t",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-m",
+      "second",
+    )
     const status = await git(worktree, "status", "--short")
     expect(status.stdout).toBe("")
     const diff = await diffSinceEntry({ worktree, instanceId })
