@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "name": "bug-fix",
+  "description": "Reproduce the bug with a failing test, fix it minimally, verify.",
+  "roles": { "paths": ["tests", "impl"], "optional_paths": ["docs", "config"], "commands": ["test", "check"] },
+  "initial": "reproduce",
+  "stages": {
+    "reproduce": { "description": "Add a regression test that reproduces the reported bug. Do not change the implementation.", "next": ["fix"] },
+    "fix": { "description": "Fix the root cause with the smallest change that makes the regression test pass.", "next": ["verify"] },
+    "verify": { "description": "Run the full suite and static checks. No further changes.", "next": ["fix", "done"] },
+    "done": { "terminal": true }
+  },
+  "scope": {
+    "reproduce": { "write": ["tests", "config"] },
+    "fix": { "write": ["impl", "docs"] },
+    "verify": { "write": [] }
+  },
+  "transitions": {
+    "reproduce -> fix": [
+      { "changed": "tests" },
+      { "run": "test", "expect": "fail" },
+      { "review": "The new test reproduces the bug described in the contract and fails for that reason." }
+    ],
+    "fix -> verify": [
+      { "run": "test", "expect": "pass" },
+      { "diff_budget": { "roles": ["impl"], "files": 5, "lines": 150 } },
+      { "review": "The change fixes the root cause of the bug and touches nothing unrelated to it." }
+    ],
+    "verify -> fix": [],
+    "verify -> done": [
+      { "run": "test", "expect": "pass" },
+      { "run": "check", "expect": "pass" }
+    ]
+  },
+  "locks": [
+    { "roles": ["tests"], "at": "reproduce -> fix" }
+  ]
+}

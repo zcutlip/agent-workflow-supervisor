@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "scope-guard",
+  "description": "Work stays within the contract.",
+  "roles": { "paths": [], "optional_paths": [], "commands": [] },
+  "initial": "work",
+  "stages": {
+    "work": {
+      "description": "Changes implement what the contract asks for. No unrequested features, refactors outside the affected code, or changes to unrelated files."
+    }
+  },
+  "scope": {},
+  "transitions": {},
+  "locks": []
+}

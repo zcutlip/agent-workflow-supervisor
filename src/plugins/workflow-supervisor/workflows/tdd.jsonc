@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "name": "tdd",
+  "description": "Red-green-refactor cycles that together cover the contract.",
+  "roles": { "paths": ["tests", "impl"], "optional_paths": ["docs", "config"], "commands": ["test"] },
+  "initial": "red",
+  "stages": {
+    "red": { "description": "Write failing tests for the next behavior in the contract.", "next": ["green"] },
+    "green": { "description": "Make the new tests pass with the minimum implementation.", "next": ["refactor"] },
+    "refactor": { "description": "Improve structure without changing behavior. Tests stay locked.", "next": ["red", "done"] },
+    "done": { "terminal": true }
+  },
+  "scope": {
+    "red": { "write": ["tests", "docs", "config"] },
+    "green": { "write": ["impl", "docs", "config"] },
+    "refactor": { "write": ["impl", "docs"] }
+  },
+  "transitions": {
+    "red -> green": [
+      { "changed": "tests" },
+      { "run": "test", "expect": "fail" },
+      { "review": "The new tests encode the next behavior from the contract, and they fail because that behavior is missing." }
+    ],
+    "green -> refactor": [
+      { "run": "test", "expect": "pass" },
+      { "written_before": { "first": "tests", "then": "impl" } },
+      { "review": "The implementation is the minimum needed to pass the new tests." }
+    ],
+    "refactor -> red": [
+      { "run": "test", "expect": "pass" }
+    ],
+    "refactor -> done": [
+      { "run": "test", "expect": "pass" },
+      { "review": "The cycles together cover every acceptance criterion in the contract." }
+    ]
+  },
+  "locks": [
+    { "roles": ["tests"], "at": "red -> green", "release": "refactor -> red" }
+  ]
+}

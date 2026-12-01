@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "name": "contract-lock",
+  "description": "Agree the contract, write failing tests, lock both, implement, verify.",
+  "roles": { "paths": ["tests", "impl"], "optional_paths": ["docs", "config"], "commands": ["test", "check"] },
+  "initial": "design",
+  "stages": {
+    "design": { "description": "Write the contract: scope, interfaces, and testable acceptance criteria.", "next": ["tests"] },
+    "tests": { "description": "Write tests that encode every acceptance criterion in the contract.", "next": ["implement"] },
+    "implement": { "description": "Implement until the locked tests pass. The contract and tests do not change.", "next": ["verify"] },
+    "verify": { "description": "Run the full suite and static checks. No further changes.", "next": ["implement", "done"] },
+    "done": { "terminal": true }
+  },
+  "scope": {
+    "design": { "write": ["contract", "docs"] },
+    "tests": { "write": ["tests", "config"] },
+    "implement": { "write": ["impl", "docs", "config"] },
+    "verify": { "write": [] }
+  },
+  "transitions": {
+    "design -> tests": [
+      { "artifact": { "role": "contract", "nonempty": true } },
+      { "review": "The contract states acceptance criteria concretely enough to test." },
+      { "approval": "user" }
+    ],
+    "tests -> implement": [
+      { "changed": "tests" },
+      { "run": "test", "expect": "fail" },
+      { "review": "The tests encode every acceptance criterion in the contract and fail because the behavior is missing." }
+    ],
+    "implement -> verify": [
+      { "run": "test", "expect": "pass" },
+      { "written_before": { "first": "tests", "then": "impl" } }
+    ],
+    "verify -> implement": [],
+    "verify -> done": [
+      { "run": "check", "expect": "pass" },
+      { "review": "The implementation matches the contract with no unrequested behavior." }
+    ]
+  },
+  "locks": [
+    { "roles": ["contract", "tests"], "at": "tests -> implement" }
+  ]
+}
