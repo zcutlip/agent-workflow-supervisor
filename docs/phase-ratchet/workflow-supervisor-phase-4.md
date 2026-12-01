@@ -231,3 +231,47 @@ module (47) and live policy rejections of the paths/commands bindings
 (2), 2 regression guards green by design; the 94 pre-existing tests
 all green. Amendments henceforth recorded with a fresh RED run and new
 hashes before implementation resumes.
+
+Amendment A6 (2026-11-30, Increment 1 suite corrections from the independent
+audit; five changes, no contract change):
+(1) The negative policy test wrapped the synchronous parseWorkflowPolicy in
+`await expect(...).rejects.toThrow` — a matcher shape that can never go
+green because the throw escapes before the matcher runs. Now
+`expect(() => ...).toThrow(...)` in the sync form, with the command
+assertion first so RED fails on a missing-validation reason rather than a
+vacuous unknown-field match.
+(2) The reload fixture removed stage `red` while inheriting `red` scope,
+the `red -> green` transition, and its lock — invalid, so a correct
+validator rejects before reloadPins is reached. The narrowed definition
+is now fully valid: only `green`/`done` stages, matching scope, a single
+`green -> done` transition, no locks.
+(3) The whole-definition hash test compared two different names, which a
+name-and-stages hash would already satisfy. Now the same file is
+re-resolved after editing one transition's rules only, with name equality
+asserted, so the test discriminates the full-content hash.
+(4) The user-tier test never placed the same name in two tiers, so it
+proved nothing about precedence. Now project and user both define
+`scope-guard`: project wins; removing the project file lets the user file
+win over the builtin.
+(5) Four missing negatives: a changed policy hash is a mismatch naming the
+policy; a child whose override invalidates the merged result is rejected;
+scope naming an unknown stage and a lock at an undeclared edge are
+rejected, named; an unbound command role is rejected, named. The three
+existing reResolvePins call sites gain the explicit policySha256 input
+the new mismatch case requires.
+Fresh RED at A6: 55 tests — 53 failing (51 missing ./definition.ts
+module, 2 live policy rejections of the paths/commands bindings), 2
+regression guards green by design; the 94 pre-existing tests all green
+(149 total, 96 pass, 387 assertions). New hash: `definitions.test.ts`
+3b9a3097f2bad1fbb6716be89d1a989f7cc238a228cabd0c6064c5a4293bc2e0.
+Post-A6 gate review (2026-11-30, four-question envelope per the
+self-review skill): SUPPORTS_TRANSITION, no findings — fidelity,
+completeness (nine plan bullets walked), satisfiability (matcher and
+fixture audits), and mechanics all verified statically
+(docs/phase-ratchet/increment-1-red-gate.md, post-A6 section). The
+amended suite is the locked baseline for implementation.
+Independent audit (2026-11-30): READY TO IMPLEMENT, no remaining
+findings — the audit re-ran the suite itself and confirmed the A6
+evidence (149/96/53, 387 assertions; 51 missing-module; 2 live policy
+with the command-first fix verified; hash matching the lock record).
+Gate and audit verdicts agree.
