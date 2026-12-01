@@ -19,6 +19,10 @@ export interface WorkflowPolicy {
   // Phase 4 — optional pointer to a playbook (built-in name or
   // `.opencode/definitions/<name>` file). Absent means contract-only review.
   playbook?: string
+  // Phase 4 — role bindings a playbook's path and command roles resolve
+  // against; required roles must be bound when a playbook needs them.
+  paths?: Record<string, string[]>
+  commands?: Record<string, string>
 }
 
 export interface RepositoryResolution {
@@ -59,6 +63,23 @@ function policyError(code: string, message: string, source: string): PolicyError
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function isPathsBinding(value: unknown): value is Record<string, string[]> {
+  if (!isRecord(value)) return false
+  for (const globs of Object.values(value)) {
+    if (!Array.isArray(globs) || globs.length === 0) return false
+    if (globs.some((glob) => typeof glob !== "string" || glob.trim() === "")) return false
+  }
+  return true
+}
+
+function isCommandsBinding(value: unknown): value is Record<string, string> {
+  if (!isRecord(value)) return false
+  for (const command of Object.values(value)) {
+    if (typeof command !== "string" || command.trim() === "") return false
+  }
+  return true
 }
 
 /** Strip JSONC comments and trailing commas without touching string contents. */
@@ -175,6 +196,8 @@ export function parseWorkflowPolicy(contents: string): WorkflowPolicy {
     "reviewChoreTurns",
     "muteTitles",
     "playbook",
+    "paths",
+    "commands",
   ])
   for (const key of Object.keys(parsed)) {
     if (!allowed.has(key)) throw policyError("invalid_policy", `Unknown policy field: ${key}`, contents)
@@ -197,6 +220,12 @@ export function parseWorkflowPolicy(contents: string): WorkflowPolicy {
   }
   if (parsed.playbook !== undefined && (typeof parsed.playbook !== "string" || parsed.playbook.trim() === "")) {
     throw policyError("invalid_policy", "Policy field playbook must be a nonempty string", contents)
+  }
+  if (parsed.paths !== undefined && !isPathsBinding(parsed.paths)) {
+    throw policyError("invalid_policy", "Policy field paths must map each role to a nonempty list of globs", contents)
+  }
+  if (parsed.commands !== undefined && !isCommandsBinding(parsed.commands)) {
+    throw policyError("invalid_policy", "Policy field commands must map each role to a nonempty command string", contents)
   }
 
   const enabled = parsed.enabled
@@ -230,6 +259,8 @@ export function parseWorkflowPolicy(contents: string): WorkflowPolicy {
     reviewChoreTurns: parsed.reviewChoreTurns === true,
     ...(parsed.muteTitles === undefined ? {} : { muteTitles: parsed.muteTitles as string[] }),
     ...(parsed.playbook === undefined ? {} : { playbook: parsed.playbook as string }),
+    ...(parsed.paths === undefined ? {} : { paths: parsed.paths as Record<string, string[]> }),
+    ...(parsed.commands === undefined ? {} : { commands: parsed.commands as Record<string, string> }),
   }
 }
 
