@@ -133,10 +133,11 @@ step 8. Reason: bundled increments certify simplifications.)
 3. Instance state + stage tracking with entry snapshots (§5); terminal
    lifecycle; state mutex, atomic writes, exclusive-create claims, and
    hash-chained ledger.
-4. Transition requests + deterministic rules except `run`, with per-rule
-   evidence (§6 and §7 short of `run`).
-5. `run` execution: plugin runs the pinned command, persists exit code,
-   duration, and output keyed by rule ID (§7).
+4. Transition requests + deterministic rules except `run` and
+   `written_before`, with per-rule evidence (§§6–7).
+5. `run` execution (§7: lookup, proposed 600 s timeout, `expect`
+   `"pass" | "fail" | integer`, `output_matches`, truncation, per-rule
+   evidence).
 6. Informed advisory on the same evaluation code, `enforced: false`,
    rubrics to envelope.
 7. `review` + `approval` primitives; the user-only grant surface (§10).
@@ -161,7 +162,7 @@ Traceability for the RED suite: every settled position and where this contract c
 - (a2) informed advisory → §§2, 4, 9 (playbook upgrades the mode; rubrics to envelope; results `enforced: false`).
 - (c) scope-guard resting default → §2 (`scope-guard` built-in; optional off).
 - (f) approval surface → §10 (user-only command; ledger record; optional rules).
-- (g) definition-authoring skill → §2 differences and §15 step 1.
+- (g) definition-authoring skill → §2 differences and §15 step 2.
 - (h) judgment-only ask channel → §6 (unchanged A19; report-only).
 - (i) stage-scoped shell containment, including supervisor-executed `run` commands (mechanism settled; timeout/env proposed) → §13 and §7 `run`.
 - (j) no dedicated per-stage agents → §3.
@@ -175,6 +176,12 @@ Traceability for the RED suite: every settled position and where this contract c
 - (e) runtime layer around the gate → §12.
 - (b) superseded by (g): no separate authoring agent track.
 - (q) durable write log → §8.
+
+## Status
+
+Implementation has begun; the first-attempt scaffolding is removed
+(2026-11-30: seven unaccepted modules deleted, suites moved out of the
+runner). This document remains the governing specification.
 
 ## Lock record
 
@@ -196,3 +203,23 @@ test-file matcher should recognize; switched to `test/x.test.ts` vs
 `transition.test.ts`
 57f837f10fb6863ac27221a7fc36536478f9ed2a196a505907bba722bb5c49c6.
 GREEN at A1: 124/124 pass, 460 assertions, all 8 files.
+
+Amendment A2 (2026-11-30, supersession of the bundled suite): the 30-test
+bundled RED suite is retired to `docs/phase-ratchet/superseded/` as
+reference only — it cannot pin eleven increments, and the attempt
+produced tests certifying simplified shapes. Both test files leave the
+runner; the seven scaffold modules are deleted; resulting baseline 94
+tests across 6 files, verified green. The `policy.ts` playbook-pointer
+field and the `reviewer.ts` verified-rules line stay (additive, genuinely
+needed). No fresh RED run applies: the suite is retired, not amended;
+each per-increment suite gets its own RED run and lock.
+
+Amendment A3 (2026-11-30, build-order amendment to 11 increments):
+authoring/catalogue split out, run execution split out, core runtime
+wiring (new increment 10) and the end-to-end gate with live grant-path
+verification (new increment 11) added as final increments, replacing the
+bundled step 8. Reason: bundled increments certify simplifications and
+the live grant verification was sequenced before its own wiring.
+
+Amendment A4 (2026-11-30, mapping `(g)`): authoring/catalogue moves to
+§15 step 2 in the amended order.

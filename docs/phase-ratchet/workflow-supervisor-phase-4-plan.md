@@ -28,16 +28,26 @@ integration, and re-bundled increments in the first version.
 
 ## Review gates, operationalized
 
-Both gate types use the same shape:
+The two gate types share a reviewer and a verdict shape but differ in
+inputs and artifact path. A RED gate reviews a test suite; an
+implementation gate reviews built code against the tests it had to
+satisfy. They never share a path, so one review can never overwrite the
+other.
 
 - Reviewer: an independent reviewer session (fresh context, read-only),
   never the builder, never this session reviewing itself.
-- Inputs: the increment's suite files, the exact contract sections it
-  pins, and the raw RED run output (counts plus failure shapes).
-- Report: written verdict (`SUPPORTS_TRANSITION | CONCERNS |
-  INSUFFICIENT_EVIDENCE`) with per-finding Severity/Requirement/
-  Evidence/Minimum-correction, stored at
-  `docs/phase-ratchet/<increment>-gate.md`.
+- RED inputs: the increment's suite files, the exact contract sections
+  it pins, and the raw RED run output (counts plus failure shapes).
+  Artifact: `docs/phase-ratchet/<increment>-red-gate.md`.
+- Implementation inputs: the implementation diff or commit, the locked
+  suite files, the raw GREEN/full-suite output (counts), and any
+  live-verification evidence the increment requires (real state
+  directories, host-side runs, supervised sessions) — with raw outputs or
+  session references, not summaries.
+  Artifact: `docs/phase-ratchet/<increment>-implementation-gate.md`.
+- Verdict shape, both gates: written verdict (`SUPPORTS_TRANSITION |
+  CONCERNS | INSUFFICIENT_EVIDENCE`) with per-finding
+  Severity/Requirement/Evidence/Minimum-correction.
 - Delivery: findings are filed as the next assignment's evidence in the
   gate file itself. No user relays reports.
 
@@ -67,8 +77,8 @@ Contract: §§2–4 (relevant parts), §15 step 1. Internal-only; integration
 lands in increment 10.
 
 - Built-in catalogue ported exactly: `tdd`, `bug-fix`, `scope-guard`,
-  `contract-lock` with the companion's stages, rules, and locks — not
-  presence-only assertions.
+  `contract-lock` with the companion's stages, rules, locks, roles,
+  scope, and descriptions — not presence-only assertions.
 - Companion schema adopted nearly whole: format marker, roles map,
   stages map with `next`/`terminal`/`starts_cycle`, scope, locks, start
   rules. Unknown fields rejected; unbound required roles rejected.
@@ -116,7 +126,7 @@ Contract: §§5, 15 step 2. Internal-only; integration lands in increment 10.
 Done when: same ritual as increment 1, with persistence verified against
 real state directories (not fakes alone).
 
-## Increment 4 — Transitions and deterministic rules (except `run`)
+## Increment 4 — Transitions and deterministic rules (except `run`, `written_before`)
 Contract: §§6–7, 15 step 3. Internal-only; integration lands in increment 10.
 
 - Transition requests validated against the current stage and declared
@@ -124,10 +134,10 @@ Contract: §§6–7, 15 step 3. Internal-only; integration lands in increment 10
   named.
 - Evaluation order: every deterministic rule runs, every failure
   recorded; review fires only if scope, locks, and every rule passed.
-- `changed` (cycle-scoped), `diff_budget` (stage-since-entry with
-  numbers), `artifact` (exists plus constraints, never a diff),
-  `committed` (tracked, identical, none untracked or modified, plus
-  `since: "stage"`).
+- `changed` (cycle-scoped, `min_files`), `diff_budget` (stage-since-entry
+  with numbers, `roles`), `artifact` (exists plus constraints, never a
+  diff), `committed` (tracked, identical, none untracked or modified,
+  `min_files`, plus `since: "stage"`).
 - Per-rule evidence persisted, keyed by rule ID.
 
 Done when: same ritual as increment 1.
@@ -137,8 +147,8 @@ Contract: §7 (`run`), §15 step 3. Internal-only; integration lands in
 increment 10.
 
 - The plugin executes the pinned command: lookup by bound command role,
-  proposed 600 s timeout, `expect` (exit code) and `output_matches`
-  evaluation, truncation marked.
+  proposed 600 s timeout, `expect` (`"pass" | "fail" | integer`) and
+  `output_matches` evaluation, truncation marked.
 - Exit code, duration, and output persisted as rule evidence keyed by
   rule ID.
 - First-hand plugin execution is authoritative; task-history correlation
@@ -161,8 +171,8 @@ lands in increment 10.
 Done when: same ritual.
 
 ## Increment 7 — Review and approval primitives
-Contract: §§9–10, §15 step 5. Integration: grant path verified live (see
-Done when).
+Contract: §§9–10, §15 step 5. Internal-only; production wiring and live
+verification land in increment 10.
 
 - `review` primitive with the reviewer contract as built.
 - `approval` primitive: user-only command, ledger record with source,
@@ -173,8 +183,8 @@ Done when).
   grant for one transition never satisfies another; builder-originated
   text never satisfies approval.
 
-Done when: same ritual, with the grant path verified end to end on a
-supervised session (badge, report, ledger entry; builder hears nothing).
+Done when: same ritual as increment 1; the live grant-path verification
+below is owned by increment 10, not this one.
 
 ## Increment 8 — Locks
 Contract: §11, §15 step 6. Internal-only; integration lands in increment 10.
@@ -203,8 +213,9 @@ Internal-only; integration lands in increment 10.
 Done when: same ritual, with restart survival verified (kill the host
 mid-cycle, show the log intact and the chain verifying).
 
-## Increment 10 — Runtime integration and end-to-end gate
-Contract: §12, §15 step 8 (added by this plan; see below).
+## Increment 10 — Core runtime wiring
+Contract: §12 (routing, proxy limit, collab auto-off), §15 new final
+increments (added by this plan; see below). Internal-only.
 
 - Wire every increment into the running plugin: policy pointer through
   resolution, instance tracking on events, transition evaluation on
@@ -215,6 +226,17 @@ Contract: §12, §15 step 8 (added by this plan; see below).
 - Preserved runtime behavior, each with acceptance tests: chore-turn
   skip, no-op claims judging, episodes, mute, wakes, verdict badge,
   settle/defer honesty, incident log.
+
+Done when: same ritual as increment 1, against live plugin wiring
+(behavior reachable from the running server, not wired fakes alone).
+
+## Increment 11 — End-to-end gate and grant path
+Contract: end-to-end verification, §15 new final increment (added by
+this plan; see below).
+
+- Live grant-path verification: the approval grant verified end to end
+  on a supervised session (badge, report, ledger entry; builder hears
+  nothing).
 - End-to-end gate: policy → definition → instance → transition →
   review/approval → locks/write log on a supervised project, plus proof
   that config-free projects remain unchanged (equivalent review, no
@@ -225,9 +247,9 @@ supervised session.
 
 ## Contract amendment recorded here
 
-Build order §15 is amended from 7 steps to the 10 increments above:
-authoring/catalogue split out of step 1, run execution split out of
-step 3, runtime integration plus the end-to-end gate added as step 8.
+Build order section 15 is amended from 7 steps to the 11 increments
+above: authoring/catalogue split out, run execution split out, core
+runtime wiring and the end-to-end gate added as final increments.
 Reason: the audit showed bundled increments certify simplifications;
 each increment needs one coherent acceptance surface. (The RED suite
 lock for the bundled suite stands as history; it gates nothing.)
