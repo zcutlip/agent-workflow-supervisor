@@ -101,7 +101,7 @@ suite, and an independent review confirms the implementation against
 the contract (not just the tests).
 
 ## Increment 2 — Definition authoring and catalogue
-Contract: §2 (authoring), §15 step 1.
+Contract: §2 (authoring), §15 step 2.
 
 - Skill drafts from the nearest built-in; user approves before pins;
   hand and third-party authoring stay valid.
@@ -112,7 +112,7 @@ Contract: §2 (authoring), §15 step 1.
 Done when: same ritual as increment 1.
 
 ## Increment 3 — Instances, snapshots, ledger
-Contract: §§5, 15 step 2. Internal-only; integration lands in increment 10.
+Contract: §§5, §15 step 3. Internal-only; integration lands in increment 10.
 
 - Instance lifecycle: start (baseline, pins, start rules/locks, enter
   `initial`, cycle 1); terminal end stops supervision with explicit
@@ -127,7 +127,7 @@ Done when: same ritual as increment 1, with persistence verified against
 real state directories (not fakes alone).
 
 ## Increment 4 — Transitions and deterministic rules (except `run`, `written_before`)
-Contract: §§6–7, 15 step 3. Internal-only; integration lands in increment 10.
+Contract: §§6–7, §15 step 4. Internal-only; integration lands in increment 10.
 
 - Transition requests validated against the current stage and declared
   edges; unknown transitions and non-current stages denied with the rule
@@ -143,7 +143,7 @@ Contract: §§6–7, 15 step 3. Internal-only; integration lands in increment 10
 Done when: same ritual as increment 1.
 
 ## Increment 5 — Run execution
-Contract: §7 (`run`), §15 step 3. Internal-only; integration lands in
+Contract: §7 (`run`), §15 step 5. Internal-only; integration lands in
 increment 10.
 
 - The plugin executes the pinned command: lookup by bound command role,
@@ -158,7 +158,7 @@ Done when: same ritual, with command execution verified against a real
 host-side run, not a fake executor alone.
 
 ## Increment 6 — Informed advisory
-Contract: §9 (relevant parts), §15 step 4. Internal-only; integration
+Contract: §9 (relevant parts), §15 step 6. Internal-only; integration
 lands in increment 10.
 
 - Same evaluation code with `enforced: false`; stage rubrics to the
@@ -171,7 +171,7 @@ lands in increment 10.
 Done when: same ritual.
 
 ## Increment 7 — Review and approval primitives
-Contract: §§9–10, §15 step 5. Internal-only; production wiring and live
+Contract: §§9–10, §15 step 7. Internal-only; production wiring and live
 verification land in increment 10.
 
 - `review` primitive with the reviewer contract as built.
@@ -187,7 +187,7 @@ Done when: same ritual as increment 1; the live grant-path verification
 below is owned by increment 10, not this one.
 
 ## Increment 8 — Locks
-Contract: §11, §15 step 6. Internal-only; integration lands in increment 10.
+Contract: §11, §15 step 8. Internal-only; integration lands in increment 10.
 
 - Hash manifest at lock time, write-deny through the permission hook,
   re-verified at every transition against the manifest (not the stage
@@ -199,7 +199,7 @@ Contract: §11, §15 step 6. Internal-only; integration lands in increment 10.
 Done when: same ritual.
 
 ## Increment 9 — `written_before` and the durable write log
-Contract: §8, §15 step 7. Last and heaviest, deliberately.
+Contract: §8, §15 step 9. Last and heaviest, deliberately.
 Internal-only; integration lands in increment 10.
 
 - Durable hash-chained log under `.opencode/workflow-state/`, verified
@@ -214,8 +214,9 @@ Done when: same ritual, with restart survival verified (kill the host
 mid-cycle, show the log intact and the chain verifying).
 
 ## Increment 10 — Core runtime wiring
-Contract: §12 (routing, proxy limit, collab auto-off), §15 new final
-increments (added by this plan; see below). Internal-only.
+Contract: §12 (routing, proxy limit, collab auto-off), §15 step 10.
+Production integration with live wiring verification (behavior
+reachable from the running server, not wired fakes alone).
 
 - Wire every increment into the running plugin: policy pointer through
   resolution, instance tracking on events, transition evaluation on
@@ -231,8 +232,7 @@ Done when: same ritual as increment 1, against live plugin wiring
 (behavior reachable from the running server, not wired fakes alone).
 
 ## Increment 11 — End-to-end gate and grant path
-Contract: end-to-end verification, §15 new final increment (added by
-this plan; see below).
+Contract: end-to-end verification, §15 step 11.
 
 - Live grant-path verification: the approval grant verified end to end
   on a supervised session (badge, report, ledger entry; builder hears

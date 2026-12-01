@@ -1,6 +1,6 @@
 # Workflow Supervisor — Phase 4 Contract (deterministic gates)
 
-Status: draft, not accepted. This is the design the Phase 4 RED suite will be written against. Nothing here is built; no code change is proposed by this document alone.
+Status: draft, not accepted. This is the design the Phase 4 RED suite is written against.
 
 Inputs: the companion workflow format (adopted nearly whole), our settled positions (a) through (p) in `workflow-supervisor-gap-audit.md`, and the turnstile lessons verified against upstream. Where this document and the companion format disagree, the audit names the divergence and this document follows the audit.
 
@@ -121,10 +121,8 @@ Unchanged from (i): shell stays everywhere except inside `enforce` stages that u
 - Informed-state location (`instances/` as above).
 - The companion's four carried questions are all settled: parameter overridability (m), override breadth (n), `extends` (o), lock reopening (p). Nothing carried forward undecided.
 
-## 15. Build order (amended by the build plan: 7 steps → 10 gated
-increments; authoring/catalogue split out of step 1, run execution split
-out of step 3, runtime integration plus the end-to-end gate added as
-step 8. Reason: bundled increments certify simplifications.)
+## 15. Build order (amended to 11 gated increments by A3; see the lock
+record and the build plan for reasons)
 
 1. Definitions core: loading, validation, pins, role bindings,
    `playbook` pointer and `paths`/`commands` bindings, scope-guard
@@ -144,11 +142,8 @@ step 8. Reason: bundled increments certify simplifications.)
 8. Locks (§11).
 9. `written_before` + durable write log (§8) — last and heaviest,
    deliberately.
-10. Runtime integration (§12: stage-driven routing, legacy proxy limit,
-    collab auto-off, preserved behaviors) plus the end-to-end gate:
-    policy → definition → instance → transition → review/approval →
-    locks/write log on a supervised project, with proof that config-free
-    projects remain unchanged.
+10. Core runtime wiring (section 12).
+11. End-to-end gate and live grant-path verification.
 
 Each increment runs the full ritual (RED suite, independent review,
 lock, implementation, independent review of the implementation) and
@@ -179,9 +174,11 @@ Traceability for the RED suite: every settled position and where this contract c
 
 ## Status
 
-Implementation has begun; the first-attempt scaffolding is removed
-(2026-11-30: seven unaccepted modules deleted, suites moved out of the
-runner). This document remains the governing specification.
+This document remains the governing specification. The implementation
+audit of 2026-11-30 removed the first scaffolding attempt (seven
+unaccepted modules deleted, suites moved out of the runner); what
+remains in the plugin are the additive playbook and verified-rules
+fields plus this contract.
 
 ## Lock record
 
