@@ -11,14 +11,19 @@
 // recorded alongside the pin (m) — the override surface here is by
 // primitive type, a mechanism choice within (m).
 //
-// 51 tests: 49 pin new behavior — failing on the missing ./definition.ts
+// 55 tests: 53 pin new behavior — failing on the missing ./definition.ts
 // module and on policy fields not yet accepted — and 2 are regression
 // guards green on the current tree (the playbook pointer and the
 // config-free policy). No implementation exists for the new surface.
+// Amended once (A6, 2026-11-30) after the independent audit: five
+// corrections, recorded in the contract's lock record — the async
+// rejects-matcher around a synchronous parser, the invalid reload
+// fixture, hash isolation against a same-name edit, real user-tier
+// precedence, and four missing negatives.
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { cleanupTemporaryDirectories, temporaryDirectory } from "./contract-support.ts"
 
@@ -311,6 +316,23 @@ describe("schema validation", () => {
     await expect(resolveDefinition({ name: "bad-next", worktree, mode: "enforce" })).rejects.toThrow(/atlantis/)
   })
 
+  test("scope naming an unknown stage and a lock at an undeclared edge are rejected, named", async () => {
+    const { resolveDefinition } = await import("./definition.ts")
+    const worktree = await temporaryDirectory()
+    await writeWorkflow(
+      worktree,
+      "scope-unknown",
+      customFlow({ name: "scope-unknown", scope: { ...customFlow().scope, atlantis: { write: ["tests"] } } }),
+    )
+    await expect(resolveDefinition({ name: "scope-unknown", worktree, mode: "enforce" })).rejects.toThrow(/atlantis/)
+    await writeWorkflow(
+      worktree,
+      "lock-unknown",
+      customFlow({ name: "lock-unknown", locks: [{ roles: ["tests"], at: "red -> done" }] }),
+    )
+    await expect(resolveDefinition({ name: "lock-unknown", worktree, mode: "enforce" })).rejects.toThrow(/red -> done/)
+  })
+
   test("transition keys must equal the set of declared edges, in both directions", async () => {
     const { resolveDefinition } = await import("./definition.ts")
     const worktree = await temporaryDirectory()
@@ -499,14 +521,17 @@ describe("names, tiers, and resolution", () => {
     const userRoot = await temporaryDirectory()
     await mkdir(join(userRoot, "workflows"), { recursive: true })
     await writeFile(
-      join(userRoot, "workflows", "only-user.jsonc"),
-      JSON.stringify({ ...scopeGuardExpected, name: "only-user", description: "User variant." }, null, 2),
+      join(userRoot, "workflows", "scope-guard.jsonc"),
+      JSON.stringify({ ...scopeGuardExpected, description: "User variant." }, null, 2),
     )
-    const userFound = await resolveDefinition({ name: "only-user", worktree, userRoot, mode: "enforce" })
-    expect(userFound.tier).toBe("user")
-    expect(userFound.definition.description).toBe("User variant.")
-    const builtinFound = await resolveDefinition({ name: "scope-guard", worktree, userRoot, mode: "advisory" })
-    expect(builtinFound.tier).toBe("builtin")
+    await writeWorkflow(worktree, "scope-guard", { ...scopeGuardExpected, description: "Project variant." })
+    const projectWins = await resolveDefinition({ name: "scope-guard", worktree, userRoot, mode: "enforce" })
+    expect(projectWins.tier).toBe("project")
+    expect(projectWins.definition.description).toBe("Project variant.")
+    await rm(join(worktree, ".opencode", "workflows", "scope-guard.jsonc"))
+    const userWins = await resolveDefinition({ name: "scope-guard", worktree, userRoot, mode: "enforce" })
+    expect(userWins.tier).toBe("user")
+    expect(userWins.definition.description).toBe("User variant.")
   })
 
   test("an unresolvable name is absent below enforce", async () => {
@@ -544,21 +569,23 @@ describe("pins", () => {
   test("the definition hash covers the whole resolved definition, not just name and stages", async () => {
     const { resolveDefinition, recordPins } = await import("./definition.ts")
     const worktree = await temporaryDirectory()
-    await writeWorkflow(worktree, "flow-a", customFlow({ name: "flow-a" }))
+    await writeWorkflow(worktree, "custom-flow", customFlow())
+    const first = recordPins({ resolved: await resolveDefinition({ name: "custom-flow", worktree, mode: "enforce" }), policySha256: "x" })
     await writeWorkflow(
       worktree,
-      "flow-b",
+      "custom-flow",
       customFlow({
-        name: "flow-b",
         transitions: {
           ...customFlow().transitions,
           "green -> done": [{ run: "test", expect: "pass" }, { review: "An extra rubric." }],
         },
       }),
     )
-    const pinsA = recordPins({ resolved: await resolveDefinition({ name: "flow-a", worktree, mode: "enforce" }), policySha256: "x" })
-    const pinsB = recordPins({ resolved: await resolveDefinition({ name: "flow-b", worktree, mode: "enforce" }), policySha256: "x" })
-    expect(pinsA.workflow.sha256).not.toBe(pinsB.workflow.sha256)
+    const second = recordPins({ resolved: await resolveDefinition({ name: "custom-flow", worktree, mode: "enforce" }), policySha256: "x" })
+    // Same name, same stages, same description: only a transition rule
+    // changed, so a hash over name and stages alone would be equal.
+    expect(first.workflow.name).toBe(second.workflow.name)
+    expect(first.workflow.sha256).not.toBe(second.workflow.sha256)
   })
 
   test("re-resolution of an unchanged definition matches the pins", async () => {
@@ -568,7 +595,7 @@ describe("pins", () => {
     const resolved = await resolveDefinition({ name: "custom-flow", worktree, mode: "enforce" })
     const pins = recordPins({ resolved, policySha256: "x" })
     const again = await resolveDefinition({ name: "custom-flow", worktree, mode: "enforce" })
-    expect(reResolvePins({ pins, resolved: again }).match).toBe(true)
+    expect(reResolvePins({ pins, resolved: again, policySha256: "x" }).match).toBe(true)
   })
 
   test("a changed definition file is a mismatch naming what changed", async () => {
@@ -578,7 +605,7 @@ describe("pins", () => {
     const pins = recordPins({ resolved: await resolveDefinition({ name: "custom-flow", worktree, mode: "enforce" }), policySha256: "x" })
     await writeWorkflow(worktree, "custom-flow", customFlow({ description: "Edited." }))
     const again = await resolveDefinition({ name: "custom-flow", worktree, mode: "enforce" })
-    const result = reResolvePins({ pins, resolved: again })
+    const result = reResolvePins({ pins, resolved: again, policySha256: "x" })
     expect(result.match).toBe(false)
     expect(result.changed).toContain("sha256")
     expect(result.message).toMatch(/custom-flow/)
@@ -590,9 +617,22 @@ describe("pins", () => {
     const pins = recordPins({ resolved: await resolveDefinition({ name: "tdd", worktree, mode: "enforce" }), policySha256: "x" })
     await writeWorkflow(worktree, "tdd", customFlow({ name: "tdd" }))
     const again = await resolveDefinition({ name: "tdd", worktree, mode: "enforce" })
-    const result = reResolvePins({ pins, resolved: again })
+    const result = reResolvePins({ pins, resolved: again, policySha256: "x" })
     expect(result.match).toBe(false)
     expect(result.changed).toContain("tier")
+  })
+
+  test("a changed policy hash is a mismatch naming the policy", async () => {
+    const { resolveDefinition, recordPins, reResolvePins } = await import("./definition.ts")
+    const worktree = await temporaryDirectory()
+    await writeWorkflow(worktree, "custom-flow", customFlow())
+    const resolved = await resolveDefinition({ name: "custom-flow", worktree, mode: "enforce" })
+    const pins = recordPins({ resolved, policySha256: "old-policy" })
+    const unchanged = reResolvePins({ pins, resolved, policySha256: "old-policy" })
+    expect(unchanged.match).toBe(true)
+    const result = reResolvePins({ pins, resolved, policySha256: "new-policy" })
+    expect(result.match).toBe(false)
+    expect(result.changed).toContain("policySha256")
   })
 
   test("reload records old and new pins and rejects a new definition lacking the current stage", async () => {
@@ -605,7 +645,20 @@ describe("pins", () => {
     const reload = reloadPins({ pins, resolved: again, currentStage: "red" })
     expect(reload.old.workflow.sha256).toBe(pins.workflow.sha256)
     expect(reload.new.workflow.sha256).toBe(again.sha256)
-    const narrowed = customFlow({ description: "Narrowed.", stages: { green: { description: "y", next: ["done"] }, done: { terminal: true } }, initial: "green" })
+    const narrowed = {
+      format: 1,
+      name: "custom-flow",
+      description: "Narrowed.",
+      roles: { paths: ["tests", "impl"], optional_paths: ["docs"], commands: ["test"] },
+      initial: "green",
+      stages: {
+        green: { description: "Make them pass.", next: ["done"] },
+        done: { terminal: true },
+      },
+      scope: { green: { write: ["impl"] } },
+      transitions: { "green -> done": [{ run: "test", expect: "pass" }] },
+      locks: [],
+    }
     await writeWorkflow(worktree, "custom-flow", narrowed)
     const narrowResolved = await resolveDefinition({ name: "custom-flow", worktree, mode: "enforce" })
     expect(() => reloadPins({ pins, resolved: narrowResolved, currentStage: "red" })).toThrow(/red/)
@@ -640,6 +693,14 @@ describe("extends — single parent, no chains", () => {
     await writeWorkflow(worktree, "parent", { extends: "grandparent", name: "parent" })
     await writeWorkflow(worktree, "child-of-parent", { extends: "parent", name: "child-of-parent" })
     await expect(resolveDefinition({ name: "child-of-parent", worktree, mode: "enforce" })).rejects.toThrow(/chain/)
+  })
+
+  test("a child whose override makes the merged definition invalid is rejected", async () => {
+    const { resolveDefinition } = await import("./definition.ts")
+    const worktree = await temporaryDirectory()
+    await writeWorkflow(worktree, "base", customFlow({ name: "base" }))
+    await writeWorkflow(worktree, "broken-child", { extends: "base", name: "broken-child", initial: "nowhere" })
+    await expect(resolveDefinition({ name: "broken-child", worktree, mode: "enforce" })).rejects.toThrow(/nowhere/)
   })
 })
 
@@ -708,20 +769,24 @@ describe("policy bindings", () => {
 
   test("a path role with an empty glob list and an empty command string are rejected", async () => {
     const { parseWorkflowPolicy } = await import("./policy.ts")
-    await expect(
-      parseWorkflowPolicy(`{
-        "enabled": true, "mode": "enforce", "workflow": "w", "version": 1,
-        "contract": "docs/c.md", "playbook": "tdd",
-        "paths": { "tests": [] }, "commands": { "test": "bun test" },
-      }`),
-    ).rejects.toThrow(/paths/)
-    await expect(
+    // parseWorkflowPolicy is synchronous: an async rejects-matcher around
+    // it can never go green. Both cases use the sync form; the command
+    // case runs first so RED fails on a missing-validation reason rather
+    // than on a vacuous unknown-field match.
+    expect(() =>
       parseWorkflowPolicy(`{
         "enabled": true, "mode": "enforce", "workflow": "w", "version": 1,
         "contract": "docs/c.md", "playbook": "tdd",
         "paths": { "tests": ["test/**"] }, "commands": { "test": "" },
       }`),
-    ).rejects.toThrow(/command/)
+    ).toThrow(/command/)
+    expect(() =>
+      parseWorkflowPolicy(`{
+        "enabled": true, "mode": "enforce", "workflow": "w", "version": 1,
+        "contract": "docs/c.md", "playbook": "tdd",
+        "paths": { "tests": [] }, "commands": { "test": "bun test" },
+      }`),
+    ).toThrow(/paths/)
   })
 
   test("regression guard: the playbook pointer alone is accepted", async () => {
@@ -760,6 +825,18 @@ describe("policy bindings", () => {
         policy: { paths: { tests: ["test/**"] }, commands: { test: "bun test" } },
       }),
     ).toThrow(/impl/)
+  })
+
+  test("validateBindings rejects an unbound command role, naming it", async () => {
+    const { resolveDefinition, validateBindings } = await import("./definition.ts")
+    const worktree = await temporaryDirectory()
+    const resolved = await resolveDefinition({ name: "tdd", worktree, mode: "enforce" })
+    expect(() =>
+      validateBindings({
+        definition: resolved.definition,
+        policy: { paths: { tests: ["test/**"], impl: ["src/**"] }, commands: {} },
+      }),
+    ).toThrow(/test/)
   })
 
   test("validateBindings passes a fully bound tdd and a binding-free scope-guard", async () => {
