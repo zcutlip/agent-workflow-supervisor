@@ -121,17 +121,37 @@ Unchanged from (i): shell stays everywhere except inside `enforce` stages that u
 - Informed-state location (`instances/` as above).
 - The companion's four carried questions are all settled: parameter overridability (m), override breadth (n), `extends` (o), lock reopening (p). Nothing carried forward undecided.
 
-## 15. Build order
+## 15. Build order (amended by the build plan: 7 steps → 10 gated
+increments; authoring/catalogue split out of step 1, run execution split
+out of step 3, runtime integration plus the end-to-end gate added as
+step 8. Reason: bundled increments certify simplifications.)
 
-1. Playbook loading, validation, pins; policy `paths`/`commands` bindings; role bindings (§3); config-read hardening (containment, regular-files-only, size cap, UTF-8, hash-over-bytes); definition-authoring contract with its own tests (g); `workflow.jsonc` pointer upgrade with both live projects untouched.
-2. Instance state + stage tracking with entry snapshots (§5); terminal lifecycle (start, terminal end, explicit review, current instance, restart); state mutex, atomic writes, exclusive-create claims, and hash-chained ledger.
-3. Transition requests + deterministic rules except `written_before`, with per-rule evidence (§§6–7); the collection half kills the dispatched-run class.
-4. Informed advisory on the same evaluation code, `enforced: false`, rubrics to envelope.
-5. `review` + `approval` primitives; the user-only grant surface (§10).
-6. Locks (§11).
-7. `written_before` + durable write log (§8) — last, heaviest.
+1. Definitions core: loading, validation, pins, role bindings,
+   `playbook` pointer and `paths`/`commands` bindings, scope-guard
+   default behavior, config-read hardening (§§2–4).
+2. Definition authoring and catalogue (§2).
+3. Instance state + stage tracking with entry snapshots (§5); terminal
+   lifecycle; state mutex, atomic writes, exclusive-create claims, and
+   hash-chained ledger.
+4. Transition requests + deterministic rules except `run`, with per-rule
+   evidence (§6 and §7 short of `run`).
+5. `run` execution: plugin runs the pinned command, persists exit code,
+   duration, and output keyed by rule ID (§7).
+6. Informed advisory on the same evaluation code, `enforced: false`,
+   rubrics to envelope.
+7. `review` + `approval` primitives; the user-only grant surface (§10).
+8. Locks (§11).
+9. `written_before` + durable write log (§8) — last and heaviest,
+   deliberately.
+10. Runtime integration (§12: stage-driven routing, legacy proxy limit,
+    collab auto-off, preserved behaviors) plus the end-to-end gate:
+    policy → definition → instance → transition → review/approval →
+    locks/write log on a supervised project, with proof that config-free
+    projects remain unchanged.
 
-Each step is independently testable and leaves advisory-only projects untouched. The RED suite for each step goes through the usual ritual: contract tests first, independent review, lock, then implementation.
+Each increment runs the full ritual (RED suite, independent review,
+lock, implementation, independent review of the implementation) and
+leaves advisory-only projects untouched.
 
 ## 16. Settled-positions register
 
