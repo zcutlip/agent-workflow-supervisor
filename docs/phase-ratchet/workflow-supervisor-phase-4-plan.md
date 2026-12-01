@@ -40,10 +40,10 @@ other.
   it pins, and the raw RED run output (counts plus failure shapes).
   Artifact: `docs/phase-ratchet/<increment>-red-gate.md`.
 - Implementation inputs: the implementation diff or commit, the locked
-  suite files, the raw GREEN/full-suite output (counts), and any
-  live-verification evidence the increment requires (real state
-  directories, host-side runs, supervised sessions) — with raw outputs or
-  session references, not summaries.
+  suite files, the exact contract sections pinned by the increment, the
+  raw GREEN/full-suite output (counts), and any required live-verification
+  evidence (real state directories, host-side runs, supervised sessions)
+  — with raw outputs or session references, not summaries.
   Artifact: `docs/phase-ratchet/<increment>-implementation-gate.md`.
 - Verdict shape, both gates: written verdict (`SUPPORTS_TRANSITION |
   CONCERNS | INSUFFICIENT_EVIDENCE`) with per-finding
@@ -171,8 +171,8 @@ lands in increment 10.
 Done when: same ritual.
 
 ## Increment 7 — Review and approval primitives
-Contract: §§9–10, §15 step 7. Internal-only; production wiring and live
-verification land in increment 10.
+Contract: §§9–10, §15 step 7. Internal-only; production wiring lands in
+increment 10 and live verification in increment 11.
 
 - `review` primitive with the reviewer contract as built.
 - `approval` primitive: user-only command, ledger record with source,
@@ -184,7 +184,7 @@ verification land in increment 10.
   text never satisfies approval.
 
 Done when: same ritual as increment 1; the live grant-path verification
-below is owned by increment 10, not this one.
+below is owned by increment 11, not this one.
 
 ## Increment 8 — Locks
 Contract: §11, §15 step 8. Internal-only; integration lands in increment 10.
