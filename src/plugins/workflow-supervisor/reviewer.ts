@@ -38,6 +38,7 @@ export function envelope(input: {
   turnFiles?: string[]
   steeringHistory?: { count: number; latest?: string }
   question?: string
+  verifiedRules?: string[]
 }): string {
   // /ws-review <question> — the typed question is the assignment: it
   // replaces the generic explicit-trigger request line, and the review
@@ -104,6 +105,12 @@ export function envelope(input: {
   const history = (input.steeringHistory?.count ?? 0) > 0
     ? `Previously delivered steering: ${input.steeringHistory?.count} message(s), latest ${input.steeringHistory?.latest}. Findings repeating them are reported as "previously steered, still unresolved" — never as new.`
     : "Previously delivered steering: none in the evidence."
+  // Phase 4 — the gate lists which rules it mechanically verified, so the
+  // reviewer never assumes a check happened that did not.
+  const verified =
+    Array.isArray(input.verifiedRules) && input.verifiedRules.length > 0
+      ? [`Verified rules: ${input.verifiedRules.join(", ")}`]
+      : []
   return [
     request,
     ...(attribution.length === 0 ? [] : ["", ...attribution]),
@@ -125,6 +132,7 @@ export function envelope(input: {
     "",
     `Evidence: ${input.evidencePath}`,
     `Chronological events: ${input.eventsPath}`,
+    ...(verified.length === 0 ? [] : ["", ...verified]),
     "",
     history,
     "",
@@ -148,6 +156,7 @@ export async function runReviewer(input: {
   turnFiles?: string[]
   steeringHistory?: { count: number; latest?: string }
   question?: string
+  verifiedRules?: string[]
 }): Promise<{ sessionID: string; report: string; usage: any }> {
   const session = await input.client.session.create({
     agent: "workflow-reviewer",

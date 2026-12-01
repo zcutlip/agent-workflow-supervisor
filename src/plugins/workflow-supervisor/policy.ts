@@ -16,6 +16,9 @@ export interface WorkflowPolicy {
   // title matches a glob pattern (utility sessions such as commit agents).
   reviewChoreTurns?: boolean
   muteTitles?: string[]
+  // Phase 4 — optional pointer to a playbook (built-in name or
+  // `.opencode/definitions/<name>` file). Absent means contract-only review.
+  playbook?: string
 }
 
 export interface RepositoryResolution {
@@ -171,6 +174,7 @@ export function parseWorkflowPolicy(contents: string): WorkflowPolicy {
     "contract",
     "reviewChoreTurns",
     "muteTitles",
+    "playbook",
   ])
   for (const key of Object.keys(parsed)) {
     if (!allowed.has(key)) throw policyError("invalid_policy", `Unknown policy field: ${key}`, contents)
@@ -185,12 +189,14 @@ export function parseWorkflowPolicy(contents: string): WorkflowPolicy {
   if (parsed.reviewChoreTurns !== undefined && typeof parsed.reviewChoreTurns !== "boolean") {
     throw policyError("invalid_policy", "Policy field reviewChoreTurns must be a boolean", contents)
   }
-  if (
-    parsed.muteTitles !== undefined &&
+  if (parsed.muteTitles !== undefined &&
     (!Array.isArray(parsed.muteTitles) ||
       parsed.muteTitles.some((pattern) => typeof pattern !== "string" || pattern.trim() === ""))
   ) {
     throw policyError("invalid_policy", "Policy field muteTitles must be an array of nonempty strings", contents)
+  }
+  if (parsed.playbook !== undefined && (typeof parsed.playbook !== "string" || parsed.playbook.trim() === "")) {
+    throw policyError("invalid_policy", "Policy field playbook must be a nonempty string", contents)
   }
 
   const enabled = parsed.enabled
@@ -223,6 +229,7 @@ export function parseWorkflowPolicy(contents: string): WorkflowPolicy {
     // commit turns reviewed sets reviewChoreTurns: true.
     reviewChoreTurns: parsed.reviewChoreTurns === true,
     ...(parsed.muteTitles === undefined ? {} : { muteTitles: parsed.muteTitles as string[] }),
+    ...(parsed.playbook === undefined ? {} : { playbook: parsed.playbook as string }),
   }
 }
 
