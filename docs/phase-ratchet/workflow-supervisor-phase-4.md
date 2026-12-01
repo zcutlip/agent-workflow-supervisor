@@ -353,3 +353,29 @@ RED at lock: 19 tests, all failing on the missing ./state.ts (10) and
 (174 total, 155 pass, 517 assertions). One minor follow-up finding —
 a reversed import split in the evidence file — was corrected after the
 verdict with the empirical count.
+Amendment A10 (2026-12-01, Increment 3 suite environment corrections;
+surfaced by the first GREEN run, no contract change):
+(1) The ensureStateRoot test asserted directory existence with
+`Bun.file(dir).exists()`, which returns false for directories on this
+runtime — no implementation could ever satisfy it. Now asserts via
+stat/isDirectory.
+(2) The suite's git helper ran `git commit` without disabling signing;
+the sandbox global config sets commit.gpgsign=true with a 1Password
+SSH socket unreachable here, so every fixture commit failed with
+"failed to write commit object", leaving HEAD unborn (baseline null,
+tree never clean). Commit invocations now pass
+`-c commit.gpgsign=false`; the "real git worktree" premise is intact,
+only the sandbox-unavailable signing is disabled.
+Both are test-side corrections to environment facts the read-only gate
+could not observe; the implementation needed no change for either.
+Suite sha256 at A10:
+8574c7d2cdc99c86e68e1b7c28aabfc98a9c96314fd8e9d25bdd33263d8225dd.
+Implementation GREEN at A10: 174/174, 809 assertions, first
+post-amendment run; evidence at
+.opencode/workflow-review/increment-3-green.txt. Implementation gate
+(2026-12-01): SUPPORTS_TRANSITION, no findings — the A8 tradeoff
+faithfully realized, every non-deferred bullet genuinely delivered,
+the 19 tests exercising real observable state with no scaffolding,
+and the A10 corrections demonstrably test-only
+(docs/phase-ratchet/increment-3-implementation-gate.md). Increment 3
+complete per the plan's ritual.
