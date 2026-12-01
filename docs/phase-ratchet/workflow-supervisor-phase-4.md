@@ -321,3 +321,35 @@ every mechanism claim traced to engine lines and no new defects
 (docs/phase-ratchet/increment-2-implementation-gate.md). Suite green:
 155/155, 517 assertions, no locked file touched. Increment 2 complete
 per the plan's ritual.
+Amendment A8 (2026-11-30, state mutex port; surfaced by the Increment 3
+RED gate before lock): the companion specifies the state mutex as an
+OS-level `flock` on the `.mutex` file (workflow-format.md §9.4). Our
+runtime is Bun, whose `node:fs` surface exposes no `flock`, and an FFI
+route would add platform-specific libc paths to a plugin that is
+otherwise pure TypeScript. The mutex is therefore ported as an
+exclusive-create lock file carrying `{ pid, at }`, with the same
+advisory semantics: it orders the engine's own processes, it is
+reclaimed when the holding pid is no longer alive, acquisition retries
+bounded by a timeout (10 s default, injectable for tests), and expiry
+fails closed as a state error. Tradeoff stated: a kernel-held flock
+releases on process death unconditionally, while the pid-file port
+relies on liveness checks and can wait out a pid-reuse window before
+failing closed. Recorded before the Increment 3 suite locks, so the
+suite pins the amended mechanism openly rather than silently.
+Lock A9 (2026-11-30, Increment 3 RED suite): instances, snapshots,
+ledger locked after a two-round gate — CONCERNS (three satisfiability
+defects: a fixture removing a nonexistent field, a ledger-encoding
+assertion no globally sorted line could satisfy, a mutex test pinning
+the companion's flock through a PID-file that holds no lock; plus
+atomic writes unpinned and an undisclosed deferral), corrections
+applied pre-lock (real-field fixture, contract-correct encoding pin,
+Amendment A8 recording the PID-file port, an observable-property
+atomic test, the restart deferral disclosed), then
+SUPPORTS_TRANSITION (docs/phase-ratchet/increment-3-red-gate.md).
+`src/plugins/workflow-supervisor/instances.test.ts` sha256
+f7b309aecf1d8da1adc20bad4add6b2a3c81c0c418914678058b47cc8e555a1b.
+RED at lock: 19 tests, all failing on the missing ./state.ts (10) and
+./instances.ts (9) modules; the 155 pre-existing tests all green
+(174 total, 155 pass, 517 assertions). One minor follow-up finding —
+a reversed import split in the evidence file — was corrected after the
+verdict with the empirical count.
