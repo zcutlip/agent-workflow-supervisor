@@ -290,3 +290,17 @@ follow-up with the finding path-traced and closed
 (docs/phase-ratchet/increment-1-implementation-gate.md). Suite green
 throughout: 149/149, 493 assertions, no locked file touched. Increment
 1 complete per the plan's ritual.
+Lock A7 (2026-11-30, Increment 2 RED suite): definition authoring and
+catalogue locked after a two-round gate — CONCERNS (bullet 3 unpinned;
+unsupported placement citation), corrections applied pre-lock
+(all six obligations substring-pinned, header authority restated to the
+plan text alone), then SUPPORTS_TRANSITION with no findings
+(docs/phase-ratchet/increment-2-red-gate.md).
+`src/plugins/workflow-supervisor/authoring.test.ts` sha256
+3ad9c812ddeb7d9829620fecf679b87ff15a321b39419878e26a029053df21b4.
+RED at lock: 6 tests, all failing on missing shipped files (the package
+workflows/ catalogue and the in-package authoring skill); the 149
+pre-existing tests all green (155 total, 149 pass, 493 assertions). The
+evidence file records a corrected failure-shape decomposition after the
+gate caught an invented explanation — the honest accounting stands in
+the record.
