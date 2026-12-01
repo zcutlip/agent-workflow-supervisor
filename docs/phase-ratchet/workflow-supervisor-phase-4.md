@@ -304,3 +304,20 @@ pre-existing tests all green (155 total, 149 pass, 493 assertions). The
 evidence file records a corrected failure-shape decomposition after the
 gate caught an invented explanation — the honest accounting stands in
 the record.
+Implementation (2026-11-30): the four catalogue fixtures shipped at
+`src/plugins/workflow-supervisor/workflows/*.jsonc` (deep-equal to the
+in-code constants, proven by the suite's loader round) and the
+definition-authoring skill at
+`src/plugins/workflow-supervisor/skills/definition-authoring/SKILL.md`
+carrying all six pinned obligations. One correction during the gate:
+the skill's override passage originally told readers to override
+parameters "in the project policy" — a mechanism the engine does not
+have; rewritten to the mechanisms that exist (shallow merge in the
+definition file, engine-side parameter-level overrides with the
+user-facing entry point deferred to runtime wiring, policy carrying
+pointer and bindings). Implementation gate: two rounds — CONCERNS
+(unexecutable override instruction), then SUPPORTS_TRANSITION with
+every mechanism claim traced to engine lines and no new defects
+(docs/phase-ratchet/increment-2-implementation-gate.md). Suite green:
+155/155, 517 assertions, no locked file touched. Increment 2 complete
+per the plan's ritual.
