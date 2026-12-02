@@ -267,6 +267,13 @@ Suite `src/plugins/workflow-supervisor/run.test.ts`
 - A12: output cap 64 KiB (bounded evidence; revisit); bullet (c) authority → increment 10.
 - Gates: RED three rounds (CONCERNS → CONCERNS → SUPPORTS) → increment-5-red-gate.md. Implementation one round (SUPPORTS) → increment-5-implementation-gate.md.
 - Built: `run.ts` + `persistRuleEvidence` extraction. Green 226/226, 940 assertions, no locked file touched.
+Amendment A16 (2026-12-01, A11 locks tests evaluative; surfaced by
+Increment 8 before its lock): the lock-time deferral ("declaring any
+gets a deferred locks check naming increment 8") is replaced with
+evaluation against active manifests — the exact replacement the
+original test anticipated; no manifests taken means nothing active
+(pass, vacuously). 1 test replaced, 2 added (taken-clean,
+taken-violated). The no-locks test is untouched.
 
 ### Increment 6 — Informed advisory — COMPLETE
 Suite `src/plugins/workflow-supervisor/informed.test.ts`
@@ -281,3 +288,10 @@ Suites `src/plugins/workflow-supervisor/review.test.ts` + `grants.test.ts`
 - RED (A15): 21 tests, all failing on the missing modules (8 review + 13 grants); baseline 245 green (266 total, 245 pass, 977 assertions).
 - Gates: RED one round (SUPPORTS, no findings) → increment-7-red-gate.md. Implementation one round (SUPPORTS, no findings) → increment-7-implementation-gate.md.
 - Built: `review.ts` + `grants.ts`. Green 266/266, 1027 assertions, no locked file touched.
+
+### Increment 8 — Locks — RED LOCKED, implementation pending
+Suites `src/plugins/workflow-supervisor/locks.test.ts` + amended A11 locks tests
+- Lock A17 (2026-12-01, Increment 8 RED suite + A16 amendment lock): 22-test locks suite, all failing on the missing module; A11 locks describe amended (deferral replaced by vacuous-pass, taken-clean, taken-violated).
+- Hashes: locks `6c7094fae5553d8daa6c55137ca4a7e9781efad49f7e83bc60d5380c8fcd838a`; transitions `59b242a05542a189c74f94b4e51cb0451b9031ce86cf27f76c69777c6d107819`.
+- RED: baseline 265 green (290 total, 265 pass, 1026 assertions); 25 fail as designed (24 missing-module + 1 amended expectation).
+- Gates: RED two rounds (CONCERNS reset-unpinned + stale count → SUPPORTS) → increment-8-red-gate.md. Implementation gate not yet run.
