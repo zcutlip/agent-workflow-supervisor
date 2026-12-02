@@ -10,9 +10,10 @@
 // Deliberate decisions, stated for the gate:
 // - Scope IS this increment: evaluation step 1 is scope-then-locks and
 //   no other increment builds scope checking (step 8 is locks-only per
-//   §11; step 10 wires). The lock half of step 1 is deferred to 8: a
-//   definition declaring no locks gets a passing locks check, one
-//   declaring any gets a deferred locks check naming increment 8.
+//   §11; step 10 wires). Locks evaluate active manifests (Amendment
+//   A16 replaced the lock-time deferral with evaluation — the exact
+//   replacement the original test named); no manifests taken means
+//   nothing active: pass, vacuously.
 // - `run`, `review`, `approval`, `written_before` are recorded as
 //   deferred results naming their owning increment (5, 7, 7, 9); they
 //   are never executed here. Outcome: denied if any check fails, else
@@ -27,7 +28,7 @@
 //   detection needs the durable log's complete window (increment 9).
 // - `diff_budget` lines need entry content, but the locked manifest
 //   stores hashes only. The snapshot gains an additive blobs/ store
-//   (full entry bytes under snapshots/<ref>/files/); the manifest
+//   (full entry bytes under snapshots/blobs/<ref>/); the manifest
 //   format, the instance record, and the locked increment-3 suite are
 //   untouched. Lines are counted via git diff --no-index --numstat
 //   between entry bytes and current bytes.
@@ -54,8 +55,12 @@
 //   live under instances/<id>/transitions/<requestId>/rules/<slug>.json
 //   with a transition.json record alongside.
 //
-// 31 tests, all pinning new behavior on the missing ./transitions.ts
-// module. No implementation exists for any of them.
+// 33 tests (31 at A11 lock + 2 net from the A16 amendment: the locks
+// describe went 2 tests to 4 — the deferral test replaced by
+// vacuous-pass, taken-clean, and taken-violated; no-locks untouched).
+// The 3 new/amended tests pin behavior on the missing ./locks.ts
+// module (new/taken paths) or the amended vacuous expectation; the
+// other 30 pin the existing, passing transitions.ts.
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -774,7 +779,11 @@ describe("implicit scope check", () => {
 })
 
 describe("implicit locks check", () => {
-  test("a definition declaring locks defers the locks check naming increment 8", async () => {
+  // Amendment A16 (increment 8): declared locks now evaluate active
+  // manifests instead of deferring — the exact replacement the
+  // original test named ("naming increment 8"). With no manifests
+  // taken there is nothing active to verify: pass, vacuously.
+  test("declared locks with none taken pass vacuously", async () => {
     const { evaluateTransition } = await import("./transitions.ts")
     const { resolveDefinition } = await import("./definition.ts")
     const { startInstance } = await import("./instances.ts")
@@ -788,11 +797,59 @@ describe("implicit locks check", () => {
       policy: policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"], config: ["*.toml"] }),
       to: "green",
       events: [{ path: "test/a.test.ts", seq: 1 }],
-      requestId: "req-locks",
+      requestId: "req-locks-vacuous",
+    })
+    expect(result.checks.find((c: any) => c.id === "red -> green#locks").result).toBe("pass")
+  })
+
+  test("taken locks verify clean against the manifest", async () => {
+    const { evaluateTransition } = await import("./transitions.ts")
+    const { takeLock } = await import("./locks.ts")
+    const { resolveDefinition } = await import("./definition.ts")
+    const { startInstance } = await import("./instances.ts")
+    const worktree = await gitWorktree()
+    const resolved = await resolveDefinition({ name: "tdd", worktree, mode: "enforce" })
+    const { instanceId } = await startInstance({ worktree, resolved, policySha256: "p", contractPath: null })
+    const policy = policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"], config: ["*.toml"] })
+    await takeLock({ worktree, instanceId, roles: ["tests"], policy, at: "red -> green" })
+    const result = await evaluateTransition({
+      worktree,
+      instanceId,
+      definition: resolved.definition,
+      policy,
+      to: "green",
+      events: [{ path: "test/a.test.ts", seq: 1 }],
+      requestId: "req-locks-clean",
     })
     const locks = result.checks.find((c: any) => c.id === "red -> green#locks")
-    expect(locks.result).toBe("deferred")
-    expect(locks.detail).toMatch(/increment 8/)
+    expect(locks.result).toBe("pass")
+    expect(locks.evidence.locks).toEqual([{ lockId: "red-green-tests", ok: true, violations: [] }])
+  })
+
+  test("a violated lock denies naming the file", async () => {
+    const { evaluateTransition } = await import("./transitions.ts")
+    const { takeLock } = await import("./locks.ts")
+    const { resolveDefinition } = await import("./definition.ts")
+    const { startInstance } = await import("./instances.ts")
+    const worktree = await gitWorktree()
+    const resolved = await resolveDefinition({ name: "tdd", worktree, mode: "enforce" })
+    const { instanceId } = await startInstance({ worktree, resolved, policySha256: "p", contractPath: null })
+    const policy = policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"], config: ["*.toml"] })
+    await takeLock({ worktree, instanceId, roles: ["tests"], policy, at: "red -> green" })
+    await writeFile(join(worktree, "test", "a.test.ts"), "tampered\n")
+    const result = await evaluateTransition({
+      worktree,
+      instanceId,
+      definition: resolved.definition,
+      policy,
+      to: "green",
+      events: [{ path: "test/a.test.ts", seq: 1 }],
+      requestId: "req-locks-violated",
+    })
+    expect(result.outcome).toBe("denied")
+    const locks = result.checks.find((c: any) => c.id === "red -> green#locks")
+    expect(locks.result).toBe("fail")
+    expect(locks.detail).toMatch(/test\/a\.test\.ts/)
   })
 
   test("a definition declaring no locks passes the locks check", async () => {
