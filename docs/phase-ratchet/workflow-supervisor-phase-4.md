@@ -270,3 +270,27 @@ Suite `src/plugins/workflow-supervisor/transitions.test.ts`
   increment-4-implementation-gate.md. Implementation: `transitions.ts`
   + additive instances.ts snapshot blobs. Green 205/205, 888
   assertions. Increment 4 complete per the plan's ritual.
+Amendment A12 (2026-12-01, Increment 5 scoping; recorded before the
+suite locks): (1) the run-evidence output cap, unnamed in the
+companion ("the evidence size limit") and the contract, is 64 KiB —
+over-limit output is cut with truncated:true and the result computed
+on the full output. Bounded evidence; revisit if a gate needs more
+context. (2) Plan bullet (c) (first-hand authoritative;
+task-history correlation for builder claims) stays increment-10
+wiring policy; what increment 5 pins is the evidence record's
+self-sufficiency for that correlation.
+Lock A13 (2026-12-01, Increment 5 RED suite): run execution locked
+after a three-round gate — CONCERNS (persistence unpinned,
+truncation-then-match unpinned, order claim overstated, cap without
+authority, default as constant-only), corrections applied pre-lock
+(keyed write-path test; NEEDLE-past-cut and stderr-only matching
+tests; concatenation recorded-not-pinned; A12 authorizing the cap;
+behavioral default-timeout test), then a second CONCERNS on the new
+persistence fixture (instance setup on a gitless dir, unsatisfiable)
+fixed by passing an arbitrary ID straight to the write path, then
+SUPPORTS_TRANSITION (docs/phase-ratchet/increment-5-red-gate.md).
+`src/plugins/workflow-supervisor/run.test.ts` sha256
+a56becde31863d251f0498c1f3c02b9d771cdcec871f66f30fe4147c4e8a4f62.
+RED at lock: 21 tests, all failing on the missing ./run.ts module;
+the 205 pre-existing tests all green (226 total, 205 pass, 888
+assertions).
