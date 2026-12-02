@@ -278,6 +278,11 @@ export class WorkflowObserver {
           count: (evidence.steeringLog ?? []).length,
           latest: (evidence.steeringLog ?? [])[(evidence.steeringLog ?? []).length - 1]?.checkpointID,
         },
+        // Increment 10 (k) — verified rules from the informed scope run
+        // ride the envelope the same way the run evidence does; a
+        // stage rubric rides when a playbook declares the stage.
+        verifiedRules: Array.isArray((evidence as any).verifiedRules) ? (evidence as any).verifiedRules : undefined,
+        stageRubric: (evidence as any).stageRubric ?? undefined,
       })
       await this.ledger.complete(id, result)
       if (trigger === "explicit") {

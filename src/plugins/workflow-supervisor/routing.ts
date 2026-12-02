@@ -34,6 +34,12 @@ export function routeReport(input: {
   workingDiff: any[]
   contractPath: string
   worktree: string
+  /**
+   * Increment 10 (§12): stage declarations turn the contract-file
+   * proxy off — findings take the stage-driven builder channel.
+   * Defaults to the legacy file heuristic when absent.
+   */
+  hasStages?: boolean
 }): { channel: "user" | "builder" } {
   if (input.episodeMode === "collab") return { channel: "user" }
 
@@ -42,6 +48,7 @@ export function routeReport(input: {
     .filter((file): file is string => typeof file === "string")
   if (files.length === 0) return { channel: "builder" }
 
+  if (input.hasStages === true) return { channel: "builder" }
   const contract = resolve(input.contractPath)
   const everyFileIsContract = files.every((file) => resolve(input.worktree, file) === contract)
   return everyFileIsContract ? { channel: "user" } : { channel: "builder" }

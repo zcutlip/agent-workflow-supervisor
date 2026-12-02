@@ -208,6 +208,36 @@ describe("state root, ledger, mutex, claims", () => {
     ).rejects.toThrow(/mutex|lock/i)
   })
 
+  test("an unparseable mutex file is not reclaimed while its pid is alive", async () => {
+    const { ensureStateRoot, appendLedgerEntry, acquireMutex } = await import("./state.ts")
+    const worktree = await temporaryDirectory()
+    await ensureStateRoot(worktree)
+    // A holder mid-write shows a partial file; its pid is still alive.
+    // Reclaiming on the parse error would delete a live lock and let
+    // two holders in — the mutex's entire reason to exist.
+    await writeFile(join(worktree, STATE_ROOT, ".mutex"), JSON.stringify({ pid: process.pid, at: Date.now() }).slice(0, 12))
+    await expect(
+      appendLedgerEntry(worktree, { kind: "must-not-pass" }, { lockTimeoutMs: 200 }),
+    ).rejects.toThrow(/mutex|lock/i)
+    // The live holder's file is still there — not deleted by a waiter.
+    const raw = await readFile(join(worktree, STATE_ROOT, ".mutex"), "utf8")
+    expect(raw.length).toBeGreaterThan(0)
+  })
+
+  test("an empty mutex file is never reclaimed: waiters time out loud", async () => {
+    const { ensureStateRoot, appendLedgerEntry } = await import("./state.ts")
+    const worktree = await temporaryDirectory()
+    await ensureStateRoot(worktree)
+    // Empty or truncated-before-pid: no pid to prove death, so no
+    // waiter may delete it. The deadline fails closed instead of
+    // silently letting two holders in.
+    await writeFile(join(worktree, STATE_ROOT, ".mutex"), "")
+    await expect(
+      appendLedgerEntry(worktree, { kind: "must-not-pass" }, { lockTimeoutMs: 200 }),
+    ).rejects.toThrow(/mutex|lock/i)
+    expect(await readFile(join(worktree, STATE_ROOT, ".mutex"), "utf8")).toBe("")
+  })
+
   test("claimFile is exclusive-create: a second claim reports duplicate without overwriting", async () => {
     const { ensureStateRoot, claimFile } = await import("./state.ts")
     const worktree = await temporaryDirectory()

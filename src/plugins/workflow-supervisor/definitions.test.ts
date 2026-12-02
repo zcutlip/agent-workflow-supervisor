@@ -11,15 +11,18 @@
 // recorded alongside the pin (m) — the override surface here is by
 // primitive type, a mechanism choice within (m).
 //
-// 55 tests: 53 pin new behavior — failing on the missing ./definition.ts
-// module and on policy fields not yet accepted — and 2 are regression
-// guards green on the current tree (the playbook pointer and the
-// config-free policy). No implementation exists for the new surface.
-// Amended once (A6, 2026-11-30) after the independent audit: five
-// corrections, recorded in the contract's lock record — the async
-// rejects-matcher around a synchronous parser, the invalid reload
-// fixture, hash isolation against a same-name edit, real user-tier
-// precedence, and four missing negatives.
+// 59 tests: 56 pin new behavior (53 at A5 lock + 3 failing driven
+// stages) — failing on the missing ./definition.ts module, on
+// unvalidated driven stages, and on policy fields not yet
+// accepted — and 3 are regression guards green on the current tree
+// (the playbook pointer, the config-free policy, the absent-driven
+// passthrough). The invalid-driven test pins the validator's own
+// "invalid driven" message, not the generic unknown-field
+// rejection. No implementation exists for the new surface.
+// Amended twice: A6 (2026-11-30) audit corrections (async
+// rejects-matcher, invalid reload fixture, hash isolation,
+// user-tier precedence, four missing negatives); A23 driven field
+// (2026-12-02) — 4 tests, stages gain optional driven user|agent.
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
@@ -915,5 +918,79 @@ describe("config-read hardening (§2.1)", () => {
     await symlink(target, join(worktree, ".opencode", "workflows", "evil.jsonc"))
     await expect(resolveDefinition({ name: "evil", worktree, mode: "advisory" })).rejects.toThrow(/evil/)
     await expect(resolveDefinition({ name: "evil", worktree, mode: "enforce" })).rejects.toThrow(/evil/)
+  })
+})
+
+describe("driven stages (Amendment A23)", () => {
+  // Amendment A23 (increment 10): stages gain optional
+  // driven: "user" | "agent" (contract §12). Absent means agent —
+  // current behavior preserved, no default filled in (built-in
+  // deep-equals stay byte-identical). Invalid values fail closed
+  // at validation, naming the stage.
+  test("a user-driven stage validates and resolves through", async () => {
+    const { resolveDefinition } = await import("./definition.ts")
+    const worktree = await temporaryDirectory()
+    await writeWorkflow(
+      worktree,
+      "driven-user",
+      customFlow({
+        name: "driven-user",
+        stages: {
+          red: { description: "Shape.", next: ["green"], driven: "user" },
+          green: { description: "Build.", next: ["done"] },
+          done: { terminal: true },
+        },
+      }),
+    )
+    const found = await resolveDefinition({ name: "driven-user", worktree, mode: "enforce" })
+    expect(found.status).toBe("found")
+    expect(found.definition.stages.red.driven).toBe("user")
+  })
+
+  test("an agent-driven stage validates", async () => {
+    const { resolveDefinition } = await import("./definition.ts")
+    const worktree = await temporaryDirectory()
+    await writeWorkflow(
+      worktree,
+      "driven-agent",
+      customFlow({
+        name: "driven-agent",
+        stages: {
+          red: { description: "Shape.", next: ["green"], driven: "agent" },
+          green: { description: "Build.", next: ["done"] },
+          done: { terminal: true },
+        },
+      }),
+    )
+    const found = await resolveDefinition({ name: "driven-agent", worktree, mode: "enforce" })
+    expect(found.status).toBe("found")
+    expect(found.definition.stages.red.driven).toBe("agent")
+  })
+
+  test("an invalid driven value fails closed naming the stage", async () => {
+    const { resolveDefinition } = await import("./definition.ts")
+    const worktree = await temporaryDirectory()
+    await writeWorkflow(
+      worktree,
+      "driven-bad",
+      customFlow({
+        name: "driven-bad",
+        stages: {
+          red: { description: "Shape.", next: ["green"], driven: "sometimes" },
+          green: { description: "Build.", next: ["done"] },
+          done: { terminal: true },
+        },
+      }),
+    )
+    await expect(resolveDefinition({ name: "driven-bad", worktree, mode: "enforce" })).rejects.toThrow(/invalid driven.*red|red.*invalid driven/i)
+  })
+
+  test("absent driven resolves without the field (agent is the runtime default)", async () => {
+    const { resolveDefinition } = await import("./definition.ts")
+    const worktree = await temporaryDirectory()
+    await writeWorkflow(worktree, "driven-absent", customFlow({ name: "driven-absent" }))
+    const found = await resolveDefinition({ name: "driven-absent", worktree, mode: "enforce" })
+    expect(found.status).toBe("found")
+    expect(found.definition.stages.red.driven).toBeUndefined()
   })
 })

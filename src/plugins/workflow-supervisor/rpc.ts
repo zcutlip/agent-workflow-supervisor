@@ -35,6 +35,8 @@ export const WorkflowSupervisorRpc = Rpc.define({
             required: ["checkpointID", "verdict", "hasFindings"],
             additionalProperties: false,
           },
+          stage: { type: ["string", "null"] },
+          stageEntrySnapshot: { type: ["string", "null"] },
         },
         required: [
           "sessionID",
@@ -49,6 +51,8 @@ export const WorkflowSupervisorRpc = Rpc.define({
           "blockedOn",
           "muted",
           "review",
+          "stage",
+          "stageEntrySnapshot",
         ],
         additionalProperties: false,
       },
@@ -182,6 +186,33 @@ export const WorkflowSupervisorRpc = Rpc.define({
         additionalProperties: false,
       },
     },
+    workflowTransition: {
+      // Increment 10 — the user-only grant surface (§10): source is
+      // pinned to USER_GRANT_SOURCE, not supplied by the caller, so
+      // builder text can never forge the grant. Blank `to` means the
+      // pending transition's own target (the grant names what the
+      // request asked for).
+      input: {
+        type: "object",
+        properties: {
+          sessionID: { type: "string" },
+          to: { type: "string" },
+        },
+        required: ["sessionID"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: {
+          sessionID: { type: "string" },
+          advanced: { type: "boolean" },
+          requestId: { type: ["string", "null"] },
+          reason: { type: ["string", "null"] },
+        },
+        required: ["sessionID", "advanced", "requestId", "reason"],
+        additionalProperties: false,
+      },
+    },
   },
   events: {
     configurationError: {
@@ -222,6 +253,8 @@ export const WorkflowSupervisorRpc = Rpc.define({
             required: ["checkpointID", "verdict", "hasFindings"],
             additionalProperties: false,
           },
+          stage: { type: ["string", "null"] },
+          stageEntrySnapshot: { type: ["string", "null"] },
         },
         required: [
           "sessionID",
@@ -236,6 +269,8 @@ export const WorkflowSupervisorRpc = Rpc.define({
           "blockedOn",
           "muted",
           "review",
+          "stage",
+          "stageEntrySnapshot",
         ],
         additionalProperties: false,
       },

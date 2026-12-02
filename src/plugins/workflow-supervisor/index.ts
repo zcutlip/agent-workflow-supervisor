@@ -18,6 +18,20 @@ import {
 } from "./routing.ts"
 import { deferRecord, WorkSettle } from "./settle.ts"
 import {
+  decideWriteLogging,
+  resolvePlaybookDefinition,
+  resolveTurnInstance,
+  usesContractRouting,
+  stageSuppressesAutomatics,
+  stageDriven,
+  shouldRunInformedScope,
+  isPathWritable,
+} from "./wiring.ts"
+import { recordShell, recordWrite, readWriteEvents } from "./writes.ts"
+import { listGrants, USER_GRANT_SOURCE } from "./grants.ts"
+import { requestTransition, grantTransition } from "./wiring.ts"
+import { judgeReviewReport } from "./review.ts"
+import {
   buildSupervisionState,
   latestSessionReview,
   listCheckpoints,
@@ -203,6 +217,53 @@ export default Plugin.define({
           })
         return { sessionID, accepted: true }
       },
+      workflowTransition: async (input: any) => {
+        const sessionID = typeof input?.sessionID === "string" ? input.sessionID : ""
+        if (sessionID === "") return { sessionID, advanced: false, requestId: null, reason: "no session" }
+        let directory = ctx.location.directory
+        try {
+          const session = await ctx.session.get({ sessionID })
+          directory = session.location?.directory ?? directory
+        } catch {
+          return { sessionID, advanced: false, requestId: null, reason: "session not found" }
+        }
+        const policy = await resolveForSession(sessionID)
+        const playbook = await resolvePlaybook(directory, policy)
+        if (playbook === null) return { sessionID, advanced: false, requestId: null, reason: "no playbook" }
+        const current = await resolveTurnInstance({ worktree: directory })
+        if (current === null) return { sessionID, advanced: false, requestId: null, reason: "no active instance" }
+        const { readInstance } = await import("./instances.ts")
+        const record = await readInstance({ worktree: directory, instanceId: current.instanceId })
+        const from = record.stage as string
+        let to = typeof input?.to === "string" && input.to !== "" ? input.to : undefined
+        if (to === undefined) {
+          const { readFile } = await import("node:fs/promises")
+          const { statePath } = await import("./state.ts")
+          try {
+            const pending = JSON.parse(await readFile(statePath(directory, "instances", current.instanceId, "pending.json"), "utf8"))
+            to = (pending.edge as string).split(" -> ")[1]
+          } catch {
+            return { sessionID, advanced: false, requestId: null, reason: "no pending transition" }
+          }
+        }
+        try {
+          const result = await grantTransition({
+            worktree: directory,
+            instanceId: current.instanceId,
+            definition: playbook.definition,
+            policy,
+            from,
+            to,
+            sessionID,
+            source: USER_GRANT_SOURCE,
+            episodes,
+          })
+          emitBadge(sessionID)
+          return { sessionID, advanced: result.advanced, requestId: result.requestId, reason: null }
+        } catch (error: any) {
+          return { sessionID, advanced: false, requestId: null, reason: String(error?.message ?? error) }
+        }
+      },
     })
     const observers = new Map<string, WorkflowObserver>()
     const steering = new SteeringCoordinator({ limit: 3 })
@@ -232,6 +293,26 @@ export default Plugin.define({
     const heldWakeTexts = new Map<string, { text: string; directory: string; checkpointID: string }>()
     const sessionDirs = new Map<string, string>()
 
+    const readInstanceStage = async (worktree: string, instanceId: string): Promise<string | undefined> => {
+      const { readInstance } = await import("./instances.ts")
+      const record = await readInstance({ worktree, instanceId })
+      return typeof record.stage === "string" ? record.stage : undefined
+    }
+
+    // Increment 10 — resolved playbook per worktree, cached for the
+    // plugin's life: definitions and policies pin per instance, so
+    // the resolution a live gate ran is the one the badge and hook
+    // see. Cleared on plugin teardown.
+    const playbookByWorktree = new Map<string, any>()
+    const resolvePlaybook = async (directory: string, policy: any): Promise<any | null> => {
+      if (policy == null || typeof policy.playbook !== "string") return null
+      if (playbookByWorktree.has(directory)) return playbookByWorktree.get(directory)
+      const found = await resolvePlaybookDefinition({ worktree: directory, policy, mode: policy.mode })
+      if (found.status !== "found") return null
+      playbookByWorktree.set(directory, found)
+      return found
+    }
+
     const mutedFor = (sessionID: string, policy: any): boolean =>
       mutes.isMuted(sessionID) || titleMuted(policy?.policy?.muteTitles, policy?.session?.title)
 
@@ -249,6 +330,22 @@ export default Plugin.define({
       const review = policy?.active && typeof policy.worktree === "string"
         ? await latestSessionReview(policy.worktree, sessionID)
         : null
+      const directory = policy?.session?.location
+      let stage: string | undefined
+      let stageEntrySnapshot: string | undefined
+      if (typeof directory === "string") {
+        try {
+          const current = await resolveTurnInstance({ worktree: directory })
+          if (current !== null) {
+            const { readInstance } = await import("./instances.ts")
+            const record = await readInstance({ worktree: directory, instanceId: current.instanceId })
+            stage = record.stage as string
+            stageEntrySnapshot = record.stageEntrySnapshot as string
+          }
+        } catch {
+          // No active instance or no playbook: nothing to surface.
+        }
+      }
       return supervisionBadgeFromPolicy({
         sessionID,
         policy,
@@ -259,6 +356,8 @@ export default Plugin.define({
         muted: mutedFor(sessionID, policy),
         blockedOn: settle.deferState(sessionID).blockedOn,
         review,
+        stage,
+        stageEntrySnapshot,
       })
     }
 
@@ -383,6 +482,72 @@ export default Plugin.define({
         description: "Passive workflow checkpoints backed by an independent reviewer",
       })
       editor.add({
+        name: "transition",
+        description:
+          "Request a stage transition against the active playbook. Runs deterministic checks and the reviewer, advances when clean, parks for a user grant otherwise. Returns the outcome.",
+        input: {
+          type: "object",
+          properties: {
+            to: { type: "string", description: "Target stage name" },
+          },
+          required: ["to"],
+          additionalProperties: false,
+        },
+        options: { codemode: false },
+        execute: async (input: any, context: any) => {
+          const session = await ctx.session.get({ sessionID: context.sessionID })
+          const directory = session.location?.directory ?? ctx.location.directory
+          const policy = await resolveForSession(context.sessionID)
+          const playbook = await resolvePlaybook(directory, policy)
+          if (playbook === null) return { content: "no playbook configured" }
+          const current = await resolveTurnInstance({ worktree: directory })
+          if (current === null) return { content: "no active instance" }
+          try {
+            const { readWriteEvents } = await import("./writes.ts")
+            const events = (await readWriteEvents({ worktree: directory, instanceId: current.instanceId }))
+              .filter((event: any) => event.kind === "write")
+              .map((event: any) => ({ path: event.path as string, seq: event.seq as number }))
+            const result = await requestTransition({
+              worktree: directory,
+              instanceId: current.instanceId,
+              definition: playbook.definition,
+              policy,
+              to: input.to as string,
+              sessionID: context.sessionID,
+              events,
+              enforced: policy?.effectiveMode === "enforce",
+              episodes,
+              grants: await listGrants({ worktree: directory, instanceId: current.instanceId }),
+              review: async ({ rubric, requestId }) => {
+                try {
+                  const { ensureStateRoot, statePath } = await import("./state.ts")
+                  await ensureStateRoot(directory)
+                  const evidencePath = statePath(directory, "instances", current.instanceId, "transitions", requestId, "evidence.json")
+                  const eventsPath = statePath(directory, "instances", current.instanceId, "transitions", requestId, "events.json")
+                  const outcome = await runReviewer({
+                    client: ctx,
+                    location: directory,
+                    contractPath: policy?.contractPath ?? "",
+                    evidencePath,
+                    eventsPath,
+                    provenance: { trigger: "transition", requestId, rubric },
+                    timeoutMs: 5 * 60 * 1000,
+                    question: rubric,
+                  })
+                  return { report: outcome.report }
+                } catch (error: any) {
+                  return { error: String(error?.message ?? error) }
+                }
+              },
+            })
+            emitBadge(context.sessionID)
+            return { content: JSON.stringify(result) }
+          } catch (error: any) {
+            return { content: `transition failed: ${String(error?.message ?? error)}` }
+          }
+        },
+      })
+      editor.add({
         name: "checkpoint",
         description:
           "Request an independent review of the current working-tree changes. Returns only the checkpoint ID and state path.",
@@ -440,6 +605,63 @@ export default Plugin.define({
       }
     })
 
+    // Increment 10 — the §11 write fence, on the host's documented
+    // permission surface (ctx.permission.hook("evaluate")). Runs
+    // after static rules: a configured deny is final and never
+    // reaches us, so the fence layers playbook decisions on top of
+    // the config fence, never instead of it. An edit/write action
+    // consults the active lock and the stage's writable roles and
+    // denies what the gate would deny, naming the blocker. Silent
+    // when no playbook or instance is active: contract-only
+    // projects feel nothing.
+    const permissionHook = await (ctx as any).permission.hook("evaluate", async (event: any) => {
+      try {
+        const action = typeof event?.action === "string" ? event.action : ""
+        const sessionID = typeof event?.sessionID === "string" ? event.sessionID : ""
+        const rawPath = Array.isArray(event?.resources) && typeof event.resources[0] === "string" ? event.resources[0] : undefined
+        if ((action === "edit" || action === "write") && rawPath !== undefined && sessionID !== "") {
+          let directory = ctx.location.directory
+          try {
+            const session = await ctx.session.get({ sessionID })
+            directory = session.location?.directory ?? directory
+          } catch {
+            return
+          }
+          const policy = await resolveForSession(sessionID).catch(() => null)
+          if (policy === null) return
+          const playbook = await resolvePlaybook(directory, policy).catch(() => null)
+          if (playbook === null) return
+          const current = await resolveTurnInstance({ worktree: directory }).catch(() => null)
+          if (current === null) return
+          const absolute = rawPath.startsWith("/") ? rawPath : undefined
+          if (absolute === undefined) return
+          const { resolveLogPath } = await import("./writes.ts")
+          const relative = await resolveLogPath(directory, absolute).catch(() => null)
+          if (relative === null) {
+            // Outside the worktree: the static fence owns this case.
+            return
+          }
+          const verdict = await isPathWritable({
+            worktree: directory,
+            instanceId: current.instanceId,
+            policy,
+            definition: playbook.definition,
+            path: relative,
+          })
+          if (!verdict.writable) {
+            event.effect = "deny"
+            event.message = `workflow supervisor: ${verdict.reason}`
+            void new IncidentLog(directory)
+              .record({ kind: "write_fence_denied", sessionID, detail: `${relative}: ${verdict.reason}` })
+              .catch(() => {})
+          }
+        }
+      } catch {
+        // The fence never breaks the permission flow: on doubt, the
+        // static config and the gate decide, not this hook.
+      }
+    })
+
     // A9 — the post-settle checkpoint runner, shared by the immediate and
     // deferred paths. Collab is re-checked at run time so a flip between
     // defer and run is honored.
@@ -454,8 +676,9 @@ export default Plugin.define({
       // A16 — a muted session (user lever or declared title) skips the
       // automatic trigger entirely; skips are logged for sweeps. Explicit
       // checkpoints bypass this path and are never muted.
+      let policy: any = null
       try {
-        const policy = await resolveForSession(sessionID)
+        policy = await resolveForSession(sessionID)
         if (mutedFor(sessionID, policy)) {
           void new IncidentLog(directory)
             .record({ kind: "muted_turn_skipped", sessionID })
@@ -464,6 +687,33 @@ export default Plugin.define({
         }
       } catch {
         // Configuration errors surface through the observer's own path.
+      }
+      // Increment 10 — stage-driven automatics: a user-driven stage
+      // suspends the per-turn trigger the way collab does (shaping,
+      // not supervised work); the drive comes from the instance's
+      // current stage, defaulting to agent when no playbook or
+      // stage is declared.
+      try {
+        const current = await resolveTurnInstance({ worktree: directory })
+        if (current !== null) {
+          const playbook = await resolvePlaybook(directory, policy)
+          const stage = playbook !== null
+            ? await readInstanceStage(directory, current.instanceId).catch(() => undefined)
+            : undefined
+          const suppression = stageSuppressesAutomatics({
+            definition: playbook?.definition ?? null,
+            stage: stage ?? "",
+            episodeMode: episodes.mode(sessionID),
+          })
+          if (suppression.suppress && stageDriven({ definition: playbook?.definition ?? null, stage: stage ?? "" }) === "user") {
+            void new IncidentLog(directory)
+              .record({ kind: "user_driven_stage_skipped", sessionID, detail: suppression.reason })
+              .catch(() => {})
+            return
+          }
+        }
+      } catch {
+        // Resolution failures fall through to the normal checkpoint path.
       }
       // A11-batch — the review-in-flight state is visible on the badge for
       // the whole checkpoint, including the reviewer run.
@@ -501,14 +751,66 @@ export default Plugin.define({
         }
         return
       }
+      // Increment 10 (k) — informed-advisory checkpoints also run
+      // the scope evaluation non-enforcing: same code the gate
+      // runs, results persisted on the checkpoint for the envelope's
+      // verified-rules. Below enforce only; enforce evaluates at
+      // the gate, contract-only has no stages to check.
+      if (
+        result?.status === "completed" &&
+        shouldRunInformedScope({ policy, mode: policy?.effectiveMode ?? policy?.requestedMode ?? "off" })
+      ) {
+        try {
+          const playbook = await resolvePlaybook(directory, policy)
+          if (playbook !== null) {
+            const current = await resolveTurnInstance({ worktree: directory })
+            if (current !== null) {
+              const { evaluateStageScope } = await import("./transitions.ts")
+              const stageRecord = await readInstanceStage(directory, current.instanceId)
+              if (stageRecord !== undefined) {
+                const verdict = await evaluateStageScope({
+                  worktree: directory,
+                  instanceId: current.instanceId,
+                  stage: stageRecord,
+                  policy,
+                  definition: playbook.definition,
+                })
+                if (!verdict.pass) {
+                  await new IncidentLog(directory)
+                    .record({ kind: "informed_scope_violations", sessionID, detail: verdict.violations.join(" | ") })
+                    .catch(() => {})
+                }
+                result.verifiedRules = [
+                  ...(Array.isArray(result.verifiedRules) ? result.verifiedRules : []),
+                  `scope:${stageRecord}:${verdict.pass ? "pass" : "fail"}`,
+                ]
+                const description = playbook.definition?.stages?.[stageRecord]?.description
+                if (typeof description === "string") {
+                  result.stageRubric = { stage: stageRecord, description }
+                }
+              }
+            }
+          }
+        } catch {
+          // Informed scope is advisory signal, never checkpoint-blocking.
+        }
+      }
       // A7/A8 — route before steering. A user-channel report never
       // reaches the builder inbox, consumes no attempt, and sets no
       // reassertion; the ledger and reports on disk already carry it.
+      // Increment 10 — the contract-file proxy is legacy: with stage
+      // declarations the file heuristic is off and every finding
+      // takes the stage-driven builder channel unless collab says
+      // otherwise.
+      const hasStages = await resolvePlaybook(directory, policy)
+        .then((playbook) => playbook !== null && !usesContractRouting({ definition: playbook.definition }))
+        .catch(() => false)
       const routing = routeReport({
         episodeMode: episodes.mode(sessionID),
         workingDiff: result.workingDiff ?? [],
         contractPath: result.contractPath,
         worktree: result.worktree,
+        hasStages,
       })
       if (routing.channel === "builder") {
         const decision = steering.consider({
@@ -751,6 +1053,66 @@ export default Plugin.define({
         } else {
           await observer.recordEvent(event)
         }
+
+        // Increment 10 — mechanical write/shell capture for playbook
+        // projects. Every tool call flows through decideWriteLogging;
+        // edit/write records against the cycle's window, shell
+        // classifies and records. Gated on the active instance: no
+        // instance means no log. Tool-call events are the harness's
+        // only sight of a write, so this is what written_before reads.
+        if (type === "session.tool.called" || type === "session.tool.success") {
+          const current = await resolveTurnInstance({ worktree: directory }).catch(() => null)
+          if (current !== null) {
+            const { readInstance } = await import("./instances.ts")
+            const record = await readInstance({ worktree: directory, instanceId: current.instanceId }).catch(() => null)
+            if (record !== null) {
+              const payload = (event as any).data ?? {}
+              const tool = typeof payload.tool === "string" ? payload.tool : ""
+              const path = typeof payload.path === "string" ? payload.path : (typeof payload.args?.path === "string" ? payload.args.path : undefined)
+              const command = typeof payload.command === "string" ? payload.command : (typeof payload.args?.command === "string" ? payload.args.command : undefined)
+              const decision = await decideWriteLogging({ worktree: directory, tool, path, command, sessionId: sessionID }).catch(async (error) => {
+                // Capture must never fail silently: the gate's
+                // unknown-on-missing-evidence already fails closed in
+                // enforce, but the operator needs to distinguish "no
+                // writes" from "capture broken" — hence the incident
+                // naming the failed step.
+                await new IncidentLog(directory)
+                  .record({ kind: "write_capture_failed", sessionID, detail: `${tool}${path === undefined ? "" : ` ${path}`}: ${String(error?.message ?? error)}` })
+                  .catch(() => {})
+                return { action: "ignore" as const }
+              })
+              if (decision.action === "record-write") {
+                void recordWrite({
+                  worktree: directory,
+                  instanceId: current.instanceId,
+                  cycle: record.cycle as number,
+                  sessionId: sessionID,
+                  agentId: sessionID,
+                  tool,
+                  path: decision.path,
+                }).catch(async (error) => {
+                  await new IncidentLog(directory)
+                    .record({ kind: "write_capture_failed", sessionID, detail: `record ${decision.path}: ${String(error?.message ?? error)}` })
+                    .catch(() => {})
+                })
+              } else if (decision.action === "classify-shell") {
+                void recordShell({
+                  worktree: directory,
+                  instanceId: current.instanceId,
+                  cycle: record.cycle as number,
+                  sessionId: sessionID,
+                  command: decision.command,
+                  mayWrite: decision.mayWrite,
+                  paths: decision.paths,
+                }).catch(async (error) => {
+                  await new IncidentLog(directory)
+                    .record({ kind: "write_capture_failed", sessionID, detail: `shell ${decision.command}: ${String(error?.message ?? error)}` })
+                    .catch(() => {})
+                })
+              }
+            }
+          }
+        }
       }
     })().catch((error) => {
       if (controller.signal.aborted) return
@@ -760,6 +1122,7 @@ export default Plugin.define({
     return () => {
       void contextHook.dispose()
       void promptHook.dispose()
+      void (permissionHook as any)?.dispose?.()
       controller.abort()
       for (const pending of pendingRuns.values()) clearTimeout(pending.timer)
       pendingRuns.clear()

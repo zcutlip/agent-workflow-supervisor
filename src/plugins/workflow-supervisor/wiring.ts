@@ -1,0 +1,377 @@
+// Phase 4, Increment 10 — core runtime wiring: the decision
+// functions and request/advance/consume flows that connect every
+// built increment into the running plugin. Host-coupled
+// registrations (the workflow_transition tool, the user-only grant
+// command, the observer's calls into these functions, hook
+// subscription) are implementation verified live per the
+// done-criterion — not pinned here. Locked suite: wiring.test.ts
+// (A26). Internal-only.
+
+import { readFile, stat } from "node:fs/promises"
+import { join } from "node:path"
+import { classifyShellCommand } from "./classify.ts"
+import { readInstance, readCurrent } from "./instances.ts"
+import { statePath, sha256Hex, canonicalize, appendLedgerEntry, ensureStateRoot, writeJsonAtomic } from "./state.ts"
+import { evaluateTransition, evaluateStageScope, pathRoles } from "./transitions.ts"
+import { isGrantSatisfied, recordGrant, listGrants, USER_GRANT_SOURCE } from "./grants.ts"
+import { activeLocks, isLocked } from "./locks.ts"
+import type { EpisodeState } from "./routing.ts"
+
+/** The worktree's current instance, or null when none is active (nothing to log, no routing). */
+export async function resolveTurnInstance(input: { worktree: string }): Promise<{ instanceId: string } | null> {
+  let currentId: string
+  try {
+    currentId = await readCurrent(input.worktree)
+  } catch {
+    return null
+  }
+  try {
+    const record = await readInstance({ worktree: input.worktree, instanceId: currentId })
+    if (record.status !== "active") return null
+    return { instanceId: currentId }
+  } catch {
+    return null
+  }
+}
+
+export type DrivenMode = "user" | "agent"
+
+/** Stage-driven routing basis: user-driven suspends automatics; absent or unknown stages default to agent (current behavior preserved, fail-open to reviews). */
+export function stageDriven(input: { definition: { stages?: Record<string, any> } | null; stage: string }): DrivenMode {
+  const declared = input.definition?.stages?.[input.stage]?.driven
+  return declared === "user" ? "user" : "agent"
+}
+
+/** Contract-file routing is the legacy proxy: on only where no stage declarations exist (superseded by stage-driven routing where stages exist — §12). */
+export function usesContractRouting(input: { definition: { stages?: Record<string, any> } | null }): boolean {
+  const stages = input.definition?.stages
+  return stages === undefined || Object.keys(stages).length === 0
+}
+
+export function stageSuppressesAutomatics(input: {
+  definition: { stages?: Record<string, any> } | null
+  stage: string
+  episodeMode: "delegate" | "collab"
+}): { suppress: boolean; reason: string } {
+  if (stageDriven({ definition: input.definition, stage: input.stage }) === "user") {
+    return { suppress: true, reason: `Stage '${input.stage}' is user-driven: per-turn automatics suspended` }
+  }
+  if (input.episodeMode === "collab") {
+    return { suppress: true, reason: "Collab episode: per-turn automatics suspended while shaping" }
+  }
+  return { suppress: false, reason: "Agent-driven stage in delegate episode: automatics run" }
+}
+
+/** The (k) trigger boundary: informed-advisory checkpoints (playbook present, advisory/steer mode) run the scope evaluation non-enforcing. Enforce evaluates at the gate; contract-only has no stages to check. */
+export function shouldRunInformedScope(input: {
+  policy: { playbook?: string } | null
+  mode: string
+}): boolean {
+  if (input.policy?.playbook === undefined) return false
+  return input.mode === "advisory" || input.mode === "steer"
+}
+
+export type WriteLoggingDecision =
+  | { action: "record-write"; path: string }
+  | { action: "classify-shell"; command: string; mayWrite: boolean; paths: string[] }
+  | { action: "ignore" }
+
+/**
+ * Mechanical write-logging decision for a tool call: edit/write
+ * records (path resolved worktree-relative, null when outside),
+ * shell classifies through the real classifier, everything else is
+ * ignored. Subagent attribution comes from the caller, which knows
+ * the parent map; sessionId/agentId ride through untouched.
+ */
+export async function decideWriteLogging(input: {
+  worktree: string
+  tool: string
+  path?: string
+  command?: string
+  sessionId?: string
+  agentId?: string | null
+}): Promise<WriteLoggingDecision> {
+  if (input.tool === "edit" || input.tool === "write") {
+    if (typeof input.path !== "string" || !input.path.startsWith("/")) return { action: "ignore" }
+    const { resolveLogPath } = await import("./writes.ts")
+    const resolved = await resolveLogPath(input.worktree, input.path)
+    if (resolved === null) return { action: "ignore" }
+    return { action: "record-write", path: resolved }
+  }
+  if (input.tool === "shell" && typeof input.command === "string") {
+    const verdict = classifyShellCommand({ command: input.command })
+    return { action: "classify-shell", command: input.command, mayWrite: verdict.mayWrite, paths: verdict.paths }
+  }
+  return { action: "ignore" }
+}
+
+/** Resolve a policy's playbook pointer through to the definition. Absent pointer is contract-only; unresolvable below enforce is absent (the (a) floor). */
+export async function resolvePlaybookDefinition(input: {
+  worktree: string
+  policy: { playbook?: string; paths?: Record<string, string[]>; commands?: Record<string, string>; contract?: string }
+  mode: "off" | "advisory" | "steer" | "enforce"
+}): Promise<{ status: "found"; name: string; definition: unknown } | { status: "absent" } | { status: "contract-only" }> {
+  if (input.policy.playbook === undefined) return { status: "contract-only" }
+  const { resolveDefinition } = await import("./definition.ts")
+  const found = await resolveDefinition({ name: input.policy.playbook, worktree: input.worktree, mode: input.mode })
+  if (found.status !== "found") return { status: "absent" }
+  return { status: "found", name: (found as any).name, definition: (found as any).definition }
+}
+
+/** Tree fingerprint for staleness: git HEAD plus the sorted status, hashed. State-root changes never appear (gitignored). */
+export async function treeFingerprint(worktree: string): Promise<string> {
+  const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: worktree })
+  const status = Bun.spawnSync(["git", "status", "--porcelain"], { cwd: worktree })
+  if (head.exitCode !== 0 || status.exitCode !== 0) {
+    throw new Error(`Cannot fingerprint the worktree: git rev-parse/status failed`)
+  }
+  return sha256Hex(new TextEncoder().encode(`${head.stdout.toString().trim()}\n${status.stdout.toString()}`))
+}
+
+export interface RequestTransitionResult {
+  advanced: boolean
+  outcome: string
+  awaitingApproval?: boolean
+  requestId: string
+  from: string
+  to: string
+}
+
+/**
+ * The gate's request path: validate, evaluate, then advance or
+ * park. Advance happens only on granted + (no approval declared or
+ * a satisfying grant): enterStage, episode reset to delegate, and
+ * a stage-advanced ledger record. Anything else returns without
+ * advancing. Approval-only denial surfaces as awaitingApproval
+ * with a pending record carrying the tree fingerprint, the log
+ * position, and the definition/policy hashes the evaluation
+ * depended on — a changed world rejects the later grant as stale.
+ */
+export interface ReviewRunner {
+  (input: { rubric: string; requestId: string }): Promise<{ report: string } | { error: string } | { timeout: boolean }>
+}
+
+export async function requestTransition(input: {
+  worktree: string
+  instanceId: string
+  definition: Record<string, any>
+  policy: { paths?: Record<string, string[]>; commands?: Record<string, string[]>; contract?: string }
+  to: string
+  sessionID: string
+  events: Array<{ path: string; seq: number }>
+  requestId?: string
+  enforced?: boolean
+  episodes: EpisodeState
+  grants: Array<{ kind: string; instanceId: string; from: string; to: string }>
+  review?: ReviewRunner
+}): Promise<RequestTransitionResult> {
+  const record = await readInstance({ worktree: input.worktree, instanceId: input.instanceId })
+  if (record.status !== "active") {
+    throw new Error(`Cannot request a transition on instance ${input.instanceId}: supervision ended with the instance`)
+  }
+  const requestId = input.requestId ?? `rt-${Date.now().toString(36)}`
+  const from = (record.stage as string)
+  const evaluation = await evaluateTransition({
+    worktree: input.worktree,
+    instanceId: input.instanceId,
+    definition: input.definition,
+    policy: input.policy,
+    to: input.to,
+    events: input.events,
+    requestId,
+    enforced: input.enforced ?? true,
+  })
+  const edge = `${from} -> ${input.to}`
+  if (evaluation.outcome === "denied") {
+    return { advanced: false, outcome: evaluation.outcome, requestId, from, to: input.to }
+  }
+  const rules = rulesForEdge(input.definition, edge)
+  // Review rules: run through the injected runner once deterministic
+  // checks passed (denied above means never reached — reviewer
+  // effort never fires on an already-denied transition).
+  const reviewRules = rules.filter(
+    (rule) => typeof rule === "object" && rule !== null && "review" in (rule as Record<string, unknown>),
+  ) as Array<{ review: string }>
+  if (reviewRules.length > 0) {
+    if (input.review === undefined) {
+      return { advanced: false, outcome: "deferred", requestId, from, to: input.to }
+    }
+    const { judgeReviewReport, recordReviewFailure } = await import("./review.ts")
+    for (const rule of reviewRules) {
+      let raw: { report: string } | { error: string } | { timeout: boolean }
+      try {
+        raw = await input.review({ rubric: rule.review, requestId })
+      } catch (error: any) {
+        raw = { error: String(error?.message ?? error) }
+      }
+      const judgment =
+        "report" in raw
+          ? judgeReviewReport({ report: raw.report })
+          : recordReviewFailure("timeout" in raw ? { kind: "timeout" as const } : { kind: "error" as const, detail: (raw as { error: string }).error })
+      const failed = "result" in judgment ? judgment.result === "fail" : true
+      const evidence = "evidence" in judgment ? (judgment.evidence as Record<string, unknown>) : { reviewerFailure: (judgment as { reviewerFailure: string }).reviewerFailure }
+      if (failed) {
+        const detail =
+          typeof evidence.reviewerFailure === "string"
+            ? `review failed with reviewer failure (${evidence.reviewerFailure}): no parseable verdict`
+            : `review failed: ${(evidence.verdict as string) ?? "adverse verdict"}`
+        await appendLedgerEntry(input.worktree, { kind: "review-judged", instanceId: input.instanceId, requestId, rule: rule.review, result: "fail", detail })
+        return { advanced: false, outcome: "denied", requestId, from, to: input.to }
+      }
+      await appendLedgerEntry(input.worktree, { kind: "review-judged", instanceId: input.instanceId, requestId, rule: rule.review, result: "pass" })
+    }
+  }
+  if (declaresApproval(input.definition, edge)) {
+    const satisfaction = isGrantSatisfied({ rules, instanceId: input.instanceId, from, to: input.to, grants: input.grants })
+    if (!satisfaction.satisfied) {
+    const { readWriteEvents } = await import("./writes.ts")
+    const logEvents = await readWriteEvents({ worktree: input.worktree, instanceId: input.instanceId })
+    const pending: PendingRequest = {
+      edge,
+      requestId,
+      treeFingerprint: await treeFingerprint(input.worktree),
+      logSeq: logEvents.length,
+      definitionSha: hashJson(input.definition),
+      policySha: hashJson(input.policy),
+      evaluatedAt: new Date().toISOString(),
+    }
+    await ensureStateRoot(input.worktree)
+    await writeJsonAtomic(input.worktree, join("instances", input.instanceId, "pending.json"), pending)
+    return { advanced: false, outcome: evaluation.outcome, awaitingApproval: true, requestId, from, to: input.to }
+  }
+  }
+  await advanceStage({ worktree: input.worktree, instanceId: input.instanceId, to: input.to, definition: input.definition, sessionID: input.sessionID, episodes: input.episodes, requestId, from })
+  return { advanced: true, outcome: "granted", requestId, from, to: input.to }
+}
+
+function declaresApproval(definition: Record<string, any>, edge: string): boolean {
+  const rules = rulesForEdge(definition, edge)
+  return rules.some((rule) => typeof rule === "object" && rule !== null && "approval" in (rule as Record<string, unknown>))
+}
+
+function rulesForEdge(definition: Record<string, any>, edge: string): unknown[] {
+  const transitions = (definition.transitions ?? {}) as Record<string, unknown[]>
+  return Array.isArray(transitions[edge]) ? (transitions[edge] as unknown[]) : []
+}
+
+async function advanceStage(input: {
+  worktree: string
+  instanceId: string
+  to: string
+  definition: Record<string, any>
+  sessionID: string
+  episodes: EpisodeState
+  requestId: string
+  from: string
+}): Promise<void> {
+  const { enterStage } = await import("./instances.ts")
+  await enterStage({ worktree: input.worktree, instanceId: input.instanceId, stage: input.to, definition: input.definition })
+  input.episodes.setDelegate(input.sessionID)
+  await appendLedgerEntry(input.worktree, { kind: "stage-advanced", instanceId: input.instanceId, from: input.from, to: input.to, requestId: input.requestId })
+}
+
+/**
+ * The user-only grant path: re-checks everything the request
+ * established (pending exists, edge matches, user source, tree/log/
+ * definition/policy unchanged), records the grant, advances, clears
+ * the pending record. No re-evaluation: the pending record IS the
+ * evaluation, and staleness rejects rather than re-derives.
+ */
+export async function grantTransition(input: {
+  worktree: string
+  instanceId: string
+  definition: Record<string, any>
+  policy: { paths?: Record<string, string[]>; commands?: Record<string, string[]>; contract?: string }
+  from: string
+  to: string
+  sessionID: string
+  source: string
+  episodes: EpisodeState
+}): Promise<{ advanced: boolean; requestId: string }> {
+  if (input.source !== USER_GRANT_SOURCE) {
+    throw new Error(`Grant rejected: '${input.source}' is not the user-only grant path`)
+  }
+  let pending: PendingRequest
+  try {
+    const raw = await readFile(statePath(input.worktree, "instances", input.instanceId, "pending.json"), "utf8")
+    pending = JSON.parse(raw) as PendingRequest
+  } catch (error: any) {
+    if (error?.code === "ENOENT") throw new Error(`Grant rejected: no pending transition for instance ${input.instanceId}`)
+    throw error
+  }
+  if (pending.edge !== `${input.from} -> ${input.to}`) {
+    throw new Error(`Grant rejected: pending transition is '${pending.edge}', grant names '${input.from} -> ${input.to}'`)
+  }
+  if ((await treeFingerprint(input.worktree)) !== pending.treeFingerprint) {
+    throw new Error(`Grant rejected as stale: the worktree changed since the evaluation (request ${pending.requestId})`)
+  }
+  const { readWriteEvents } = await import("./writes.ts")
+  const logEvents = await readWriteEvents({ worktree: input.worktree, instanceId: input.instanceId })
+  if (logEvents.length !== pending.logSeq) {
+    throw new Error(`Grant rejected as stale: the write log advanced since the evaluation (request ${pending.requestId})`)
+  }
+  if (hashJson(input.definition) !== pending.definitionSha) {
+    throw new Error(`Grant rejected as stale: the definition changed since the evaluation (request ${pending.requestId})`)
+  }
+  if (hashJson(input.policy) !== pending.policySha) {
+    throw new Error(`Grant rejected as stale: the policy changed since the evaluation (request ${pending.requestId})`)
+  }
+  const grant = await recordGrant({ worktree: input.worktree, instanceId: input.instanceId, from: input.from, to: input.to, source: input.source })
+  void grant
+  await advanceStage({ worktree: input.worktree, instanceId: input.instanceId, to: input.to, definition: input.definition, sessionID: input.sessionID, episodes: input.episodes, requestId: pending.requestId, from: input.from })
+  const { rm } = await import("node:fs/promises")
+  await rm(statePath(input.worktree, "instances", input.instanceId, "pending.json"))
+  return { advanced: true, requestId: pending.requestId }
+}
+
+export interface PendingRequest {
+  edge: string
+  requestId: string
+  treeFingerprint: string
+  logSeq: number
+  definitionSha: string
+  policySha: string
+  evaluatedAt: string
+}
+
+function hashJson(value: unknown): string {
+  return sha256Hex(new TextEncoder().encode(JSON.stringify(canonicalize(value))))
+}
+
+/** A path is writable when no active lock claims its role and its roles are writable in the current stage. Names the blocker (lock id or scope). The scope half is role-based, not diff-based: the hook fires before the write, when the file may not be dirty yet, so prevention consults writable roles where the gate's step-1 consults the changed set — same rule, different input moment. */
+export async function isPathWritable(input: {
+  worktree: string
+  instanceId: string
+  policy: { paths?: Record<string, string[]>; contract?: string }
+  definition: Record<string, any>
+  path: string
+}): Promise<{ writable: boolean; reason?: string }> {
+  const active = await activeLocks({ worktree: input.worktree, instanceId: input.instanceId })
+  const locked = await lockedRoles(input.worktree, input.instanceId, active.map((entry) => entry.lockId))
+  const denied = isLocked({ policy: input.policy, locks: locked, path: input.path })
+  if (denied.denied) return { writable: false, reason: `locked:${denied.lockId}` }
+  const record = await readInstance({ worktree: input.worktree, instanceId: input.instanceId })
+  const scopeEntry = (input.definition.scope as Record<string, any> | undefined)?.[record.stage as string]
+  if (scopeEntry === undefined) return { writable: true }
+  const roles = pathRoles(input.policy, input.path)
+  if (roles.length === 0) {
+    if (scopeEntry.unassigned === "allow") return { writable: true }
+    return { writable: false, reason: `scope: ${input.path}: unassigned (no path role)` }
+  }
+  const writable = roles.some((role) => (scopeEntry.write as string[] | undefined)?.includes(role) === true)
+  if (!writable) return { writable: false, reason: `scope: ${input.path}: roles [${roles.join(", ")}] not writable in '${record.stage as string}'` }
+  return { writable: true }
+}
+
+async function lockedRoles(worktree: string, instanceId: string, lockIds: string[]): Promise<Array<{ lockId: string; roles: string[] }>> {
+  const locks: Array<{ lockId: string; roles: string[] }> = []
+  for (const lockId of lockIds) {
+    try {
+      const manifest = JSON.parse(await readFile(statePath(worktree, "instances", instanceId, "locks", `${lockId}.json`), "utf8")) as { roles?: unknown }
+      locks.push({ lockId, roles: Array.isArray(manifest.roles) ? (manifest.roles as string[]) : [] })
+    } catch {
+      continue
+    }
+  }
+  return locks
+}

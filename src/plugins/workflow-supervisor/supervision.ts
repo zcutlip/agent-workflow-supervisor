@@ -206,6 +206,10 @@ export interface BadgeState {
   blockedOn: string[]
   muted: boolean
   review: SessionReview | null
+  // Increment 10 — the playbook's live stage, null when no instance is
+  // active. The TUI footer shows it so a gate knows where it stands.
+  stage: string | null
+  stageEntrySnapshot: string | null
 }
 
 /** Badge data for one session: policy-derived mode plus coordinator view. */
@@ -219,6 +223,8 @@ export function supervisionBadgeFromPolicy(input: {
   blockedOn?: string[]
   muted?: boolean
   review?: SessionReview | null
+  stage?: string
+  stageEntrySnapshot?: string
 }): BadgeState {
   const view = input.view
   const episodeMode = input.episodeMode ?? "delegate"
@@ -235,6 +241,8 @@ export function supervisionBadgeFromPolicy(input: {
     blockedOn,
     muted: input.muted === true,
     review: input.review ?? null,
+    stage: input.stage ?? null,
+    stageEntrySnapshot: input.stageEntrySnapshot ?? null,
   }
   if (!input.policy?.active) return { ...common, active: false }
   return {

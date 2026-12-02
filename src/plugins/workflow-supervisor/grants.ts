@@ -7,7 +7,8 @@
 // source check and ledger record are this increment. Locked suite:
 // grants.test.ts (A15). Internal-only.
 
-import { appendLedgerEntry, ensureStateRoot } from "./state.ts"
+import { readFile } from "node:fs/promises"
+import { appendLedgerEntry, ensureStateRoot, statePath } from "./state.ts"
 
 /**
  * The only accepted grant source: the user-only command path. Every
@@ -63,6 +64,39 @@ export async function recordGrant(input: {
 export interface GrantSatisfaction {
   satisfied: boolean
   reason?: string
+}
+
+export interface StoredGrant {
+  kind: string
+  instanceId?: string
+  from?: string
+  to?: string
+  [key: string]: unknown
+}
+
+/** Read back grant records for one instance (ledger kind "grant"). Missing ledger reads empty. */
+export async function listGrants(input: { worktree: string; instanceId: string }): Promise<StoredGrant[]> {
+  let raw: string
+  try {
+    raw = await readFile(statePath(input.worktree, "ledger.jsonl"), "utf8")
+  } catch (error: any) {
+    if (error?.code === "ENOENT") return []
+    throw error
+  }
+  const grants: StoredGrant[] = []
+  for (const line of raw.split("\n")) {
+    if (line.trim() === "") continue
+    let entry: unknown
+    try {
+      entry = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (typeof entry !== "object" || entry === null) continue
+    const record = entry as StoredGrant
+    if (record.kind === "grant" && record.instanceId === input.instanceId) grants.push(record)
+  }
+  return grants
 }
 
 /**

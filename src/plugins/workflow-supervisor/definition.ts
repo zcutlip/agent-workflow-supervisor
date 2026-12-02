@@ -205,7 +205,7 @@ export async function readConfigFile(path: string, worktree: string): Promise<{ 
 const RULE_PRIMITIVES = ["run", "changed", "written_before", "diff_budget", "artifact", "committed", "review", "approval"] as const
 const START_PRIMITIVES = ["run", "artifact", "committed", "approval"] as const
 const RULE_PARAM_KEYS: Record<string, string[]> = {
-  run: ["run", "expect", "output_matches"],
+  run: ["run", "expect", "output_matches", "check_overlap"],
   changed: ["changed", "min_files"],
   written_before: ["written_before"],
   diff_budget: ["diff_budget"],
@@ -215,7 +215,8 @@ const RULE_PARAM_KEYS: Record<string, string[]> = {
   approval: ["approval"],
 }
 const TOP_LEVEL_KEYS = ["format", "name", "description", "roles", "initial", "start", "stages", "scope", "transitions", "locks", "parts"]
-const STAGE_KEYS = ["description", "next", "terminal", "starts_cycle"]
+const STAGE_KEYS = ["description", "next", "terminal", "starts_cycle", "driven"]
+const DRIVEN_MODES = ["user", "agent"]
 const LOCK_KEYS = ["roles", "at", "release"]
 const HOST_PARTS: Record<string, string> = {
   implementer: "build",
@@ -447,6 +448,9 @@ function validateDefinition(definition: Record<string, any>, fileName: string): 
     }
     if (stage.next !== undefined && !isStringArray(stage.next)) {
       fail("invalid_definition", `Stage '${stageName}' next must be an array of strings`)
+    }
+    if (stage.driven !== undefined && !DRIVEN_MODES.includes(stage.driven)) {
+      fail("invalid_definition", `Invalid driven mode '${String(stage.driven)}' in stage '${stageName}': expected "user" or "agent"`)
     }
   }
 

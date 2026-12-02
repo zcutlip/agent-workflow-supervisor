@@ -21,6 +21,8 @@ export interface RunRecord {
   fullOutput: string
   outputBytes: number
   truncated: boolean
+  /** Worktree-relative paths whose content changed during the run (created, modified, deleted by hash). Added in increment 10 (A24) for the opt-in overlap check; identical rewrites are untouched. */
+  touched: string[]
 }
 
 export interface RunVerdict {
@@ -58,12 +60,39 @@ async function readStream(stream: ReadableStream<Uint8Array> | null): Promise<st
   return await new Response(stream).text()
 }
 
+import { listWorktreeFiles } from "./instances.ts"
+import { sha256Hex } from "./state.ts"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
+
+/** Content hashes of the current tree: the before/after snapshots whose difference is the run's touched set. Outside a git worktree the enumeration fails and the snapshot is empty (no touches recorded) — the engine's git-based worldview, same as snapshots and diffs. */
+async function snapshotTree(worktree: string): Promise<Map<string, string>> {
+  const found = new Map<string, string>()
+  let paths: string[]
+  try {
+    paths = listWorktreeFiles(worktree)
+  } catch {
+    return found
+  }
+  for (const path of paths) {
+    try {
+      const bytes = await readFile(join(worktree, path))
+      found.set(path, `sha256:${sha256Hex(bytes)}`)
+    } catch {
+      // Deleted between listing and reading: absent from this
+      // snapshot, so the symmetric difference reports the deletion.
+    }
+  }
+  return found
+}
+
 export async function executeCommand(input: {
   worktree: string
   command: string
   timeoutMs?: number
 }): Promise<RunRecord> {
   const timeoutMs = input.timeoutMs ?? DEFAULT_RUN_TIMEOUT_MS
+  const before = await snapshotTree(input.worktree)
   const startedAt = Date.now()
   const proc = Bun.spawn(["sh", "-c", input.command], {
     cwd: input.worktree,
@@ -88,6 +117,8 @@ export async function executeCommand(input: {
   const fullOutput = stdout + stderr
   const fullBytes = new TextEncoder().encode(fullOutput)
   const truncated = fullBytes.length > RUN_OUTPUT_LIMIT_BYTES
+  const after = await snapshotTree(input.worktree)
+  const touched = [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path)).sort()
   return {
     command: input.command,
     exitCode: timedOut ? null : exitCode,
@@ -98,14 +129,14 @@ export async function executeCommand(input: {
     fullOutput,
     outputBytes: fullBytes.length,
     truncated,
+    touched,
   }
 }
 
 export function evaluateRun(input: {
   rule: { run: string; expect: "pass" | "fail" | number; output_matches?: string }
   record: RunRecord
-}): RunVerdict {
-  const evidence: RunVerdict["evidence"] = {
+}): RunVerdict {  const evidence: RunVerdict["evidence"] = {
     command: input.record.command,
     exitCode: input.record.exitCode,
     durationMs: input.record.durationMs,
@@ -141,4 +172,23 @@ export function evaluateRun(input: {
     }
   }
   return { result: "pass", evidence }
+}
+
+/**
+ * The opt-in overlap check (contract §8): a passing run counts
+ * toward the gate only if it touched the changed files. Pure
+ * function over the run's touched set and the stage's changed
+ * set; empty changed vacuous-passes (nothing to verify against).
+ */
+export function verifyRunOverlap(input: {
+  touchedFiles: string[]
+  changedPaths: string[]
+}): { overlap: boolean; reason?: string } {
+  if (input.changedPaths.length === 0) return { overlap: true }
+  const touched = input.touchedFiles.filter((path) => input.changedPaths.includes(path))
+  if (touched.length > 0) return { overlap: true }
+  return {
+    overlap: false,
+    reason: `run touched [${[...new Set(input.touchedFiles)].sort().join(", ")}] but none of the changed files [${[...new Set(input.changedPaths)].sort().join(", ")}]`,
+  }
 }

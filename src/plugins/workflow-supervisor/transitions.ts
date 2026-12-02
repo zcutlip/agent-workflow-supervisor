@@ -19,6 +19,7 @@ import {
 import { evaluateLocks } from "./locks.ts"
 import { evaluateWrittenBefore } from "./chronology.ts"
 import { cycleStartSnapshot, readWriteEvents } from "./writes.ts"
+import { evaluateRun, executeCommand, resolveCommand, verifyRunOverlap } from "./run.ts"
 import { utcNow, writeJsonAtomic } from "./state.ts"
 
 export interface PolicyBindings {
@@ -53,7 +54,6 @@ export interface TransitionEvaluation {
 }
 
 const DEFERRED_OWNERS: Record<string, string> = {
-  run: "increment 5 (run execution)",
   review: "increment 7 (review primitive)",
   approval: "increment 7 (approval primitive)",
 }
@@ -74,8 +74,7 @@ function matchesAny(globs: string[], path: string): boolean {
   return globs.some((glob) => new Bun.Glob(glob).match(path))
 }
 
-function pathRoles(policy: PolicyBindings, path: string): string[] {
-  const roles: string[] = []
+export function pathRoles(policy: PolicyBindings, path: string): string[] {  const roles: string[] = []
   for (const role of Object.keys(policy.paths ?? {})) {
     if (matchesAny(policy.paths?.[role] ?? [], path)) roles.push(role)
   }
@@ -190,6 +189,46 @@ export async function persistRuleEvidence(input: {
   })
 }
 
+export interface StageScopeVerdict {
+  pass: boolean
+  violations: string[]
+  changed: number
+}
+
+/**
+ * Scope evaluation against the stage-entry snapshot: every changed
+ * file must be writable in the stage (by path role), unassigned
+ * files denied unless the scope allows them. Extracted from the
+ * transition step-1 block so informed checkpoints (k) and the
+ * hook decision can call the same code the gate runs — one
+ * implementation, no drift. Behavior-identical by construction;
+ * the locked A11 suite proves it.
+ */
+export async function evaluateStageScope(input: {
+  worktree: string
+  instanceId: string
+  stage: string
+  policy: PolicyBindings
+  definition: Record<string, any>
+}): Promise<StageScopeVerdict> {
+  const record = await readInstance({ worktree: input.worktree, instanceId: input.instanceId })
+  const scopeEntry = (input.definition.scope as Record<string, any> | undefined)?.[input.stage]
+  if (scopeEntry === undefined) return { pass: true, violations: [], changed: 0 }
+  const entryFiles = await readEntryManifest(input.worktree, input.instanceId, record.stageEntrySnapshot as string)
+  const changed = await changedSinceEntry(input.worktree, input.instanceId, entryFiles)
+  const violations: string[] = []
+  for (const file of changed) {
+    const roles = pathRoles(input.policy, file.path)
+    if (roles.length === 0) {
+      if (scopeEntry.unassigned !== "allow") violations.push(`${file.path}: unassigned (no path role)`)
+      continue
+    }
+    const writable = roles.some((role) => (scopeEntry.write as string[] | undefined)?.includes(role) === true)
+    if (!writable) violations.push(`${file.path}: roles [${roles.join(", ")}] not writable in '${input.stage}'`)
+  }
+  return { pass: violations.length === 0, violations, changed: changed.length }
+}
+
 export async function evaluateTransition(input: {
   worktree: string
   instanceId: string
@@ -225,26 +264,21 @@ export async function evaluateTransition(input: {
   }
 
   const checks: TransitionCheck[] = []
+  const scope = await evaluateStageScope({
+    worktree: input.worktree,
+    instanceId: input.instanceId,
+    stage: from,
+    policy: input.policy,
+    definition: input.definition,
+  })
   const scopeEntry = (input.definition.scope as Record<string, any> | undefined)?.[from]
   if (scopeEntry === undefined) {
     checks.push({ id: `${edge}#scope`, kind: "scope", result: "pass", detail: `Stage '${from}' declares no scope: anything may change` })
   } else {
-    const entryFiles = await readEntryManifest(input.worktree, input.instanceId, record.stageEntrySnapshot as string)
-    const changed = await changedSinceEntry(input.worktree, input.instanceId, entryFiles)
-    const violations: string[] = []
-    for (const file of changed) {
-      const roles = pathRoles(input.policy, file.path)
-      if (roles.length === 0) {
-        if (scopeEntry.unassigned !== "allow") violations.push(`${file.path}: unassigned (no path role)`)
-        continue
-      }
-      const writable = roles.some((role) => (scopeEntry.write as string[] | undefined)?.includes(role) === true)
-      if (!writable) violations.push(`${file.path}: roles [${roles.join(", ")}] not writable in '${from}'`)
-    }
     checks.push(
-      violations.length === 0
-        ? { id: `${edge}#scope`, kind: "scope", result: "pass", evidence: { changed: changed.length } }
-        : { id: `${edge}#scope`, kind: "scope", result: "fail", detail: `Scope violations in '${from}': ${violations.join("; ")}`, evidence: { violations } },
+      scope.pass
+        ? { id: `${edge}#scope`, kind: "scope", result: "pass", evidence: { changed: scope.changed } }
+        : { id: `${edge}#scope`, kind: "scope", result: "fail", detail: `Scope violations in '${from}': ${scope.violations.join("; ")}`, evidence: { violations: scope.violations } },
     )
   }
 
@@ -274,8 +308,44 @@ export async function evaluateTransition(input: {
       checks.push({ id, kind: "rule", primitive, result: "deferred", detail: `Deferred to ${owner}` })
       continue
     }
-    if (primitive === "changed") {
-      const globs = roleGlobs(input.policy, rule.changed)
+    if (primitive === "run") {
+      const spec = rule.run as string
+      let runCheck: { result: "pass" | "fail"; detail?: string; evidence: Record<string, unknown> }
+      try {
+        const command = resolveCommand({ definition: input.definition, policy: input.policy, role: spec })
+        const record = await executeCommand({ worktree: input.worktree, command })
+        const runVerdict = evaluateRun({ rule: rule as { run: string; expect: "pass" | "fail" | number; output_matches?: string }, record })
+        if (runVerdict.result === "fail") {
+          runCheck = { result: "fail", detail: runVerdict.detail, evidence: runVerdict.evidence as unknown as Record<string, unknown> }
+        } else if ((rule as Record<string, unknown>).check_overlap === true) {
+          const current = await readInstance({ worktree: input.worktree, instanceId: input.instanceId })
+          const entryFiles = await readEntryManifest(input.worktree, input.instanceId, current.stageEntrySnapshot as string)
+          const changedPaths = (await changedSinceEntry(input.worktree, input.instanceId, entryFiles)).map((file) => file.path)
+          const overlap = verifyRunOverlap({ touchedFiles: record.touched, changedPaths })
+          runCheck = overlap.overlap
+            ? { result: "pass", evidence: { ...(runVerdict.evidence as unknown as Record<string, unknown>), overlap: true } }
+            : {
+              result: "fail",
+              detail: `run passed but touched none of the stage's changed files: ${overlap.reason ?? "no overlap"}`,
+              evidence: { ...(runVerdict.evidence as unknown as Record<string, unknown>), overlap: false },
+            }
+        } else {
+          runCheck = { result: "pass", evidence: runVerdict.evidence as unknown as Record<string, unknown> }
+        }
+      } catch (error: any) {
+        runCheck = { result: "fail", detail: `run: ${error?.message ?? error}`, evidence: {} }
+      }
+      checks.push({ id, kind: "rule", primitive, ...runCheck })
+      await persistRuleEvidence({
+        worktree: input.worktree,
+        instanceId: input.instanceId,
+        requestId: input.requestId ?? `rt-${Date.now().toString(36)}`,
+        id,
+        record: { kind: "rule", primitive, ...runCheck },
+      })
+      continue
+    }
+    if (primitive === "changed") {      const globs = roleGlobs(input.policy, rule.changed)
       const matched = window.filter((event) => matchesAny(globs, event.path)).map((event) => event.path)
       const unique = [...new Set(matched)].sort()
       const minFiles = rule.min_files ?? 1

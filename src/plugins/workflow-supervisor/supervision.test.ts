@@ -155,6 +155,9 @@ describe("workflow supervisor session visibility", () => {
       blockedOn: [],
       muted: false,
       review: { checkpointID: "cp-latest", verdict: "CONCERNS", hasFindings: true },
+      // Increment 10 — the live stage, null when no instance is active.
+      stage: null,
+      stageEntrySnapshot: null,
     })
 
     const collab = supervisionBadgeFromPolicy({
@@ -184,6 +187,8 @@ describe("workflow supervisor session visibility", () => {
       blockedOn: [],
       muted: false,
       review: null,
+      stage: null,
+      stageEntrySnapshot: null,
     })
   })
 

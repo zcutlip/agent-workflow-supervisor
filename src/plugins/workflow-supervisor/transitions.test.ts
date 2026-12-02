@@ -59,9 +59,15 @@
 //   live under instances/<id>/transitions/<requestId>/rules/<slug>.json
 //   with a transition.json record alongside.
 //
-// 36 tests (33 at A17 lock + 3 net from the A20 amendment: the
-// deferred-types test drops written_before, and the new
-// written_before describe adds pass/unknown/deny).
+// 41 tests: 33 at A17 lock + 3 from the A20 amendment (the
+// deferred-types test drops written_before; the written_before
+// describe adds pass/unknown/deny) + 5 from the A25 amendment (the
+// deferred-types test drops run; the run describe adds pass, fail,
+// overlap pass, overlap fail, unbound fails closed). Pre-lock
+// failures: the A20 tests throw on the missing ./writes.ts module;
+// the A25 run tests fail on the deferred result (no execution
+// branch yet); the scope tests throw calling the missing
+// evaluateStageScope export.
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -283,7 +289,6 @@ describe("evaluation order and outcomes", () => {
       name: "deferred-types",
       transitions: {
         "red -> green": [
-          { run: "test", expect: "pass" },
           { review: "Looks right." },
           { approval: "user" },
         ],
@@ -301,10 +306,10 @@ describe("evaluation order and outcomes", () => {
     })
     expect(result.outcome).toBe("deferred")
     const deferred = new Map(result.checks.map((check: any) => [check.primitive, check.detail]))
-    expect(deferred.get("run")).toMatch(/increment 5/)
     expect(deferred.get("review")).toMatch(/increment 7/)
     expect(deferred.get("approval")).toMatch(/increment 7/)
     expect(result.checks.some((check: any) => check.primitive === "written_before")).toBe(false)
+    expect(result.checks.some((check: any) => check.primitive === "run")).toBe(false)
   })
 
   describe("implicit written_before check (Amendment A20)", () => {
@@ -391,6 +396,114 @@ describe("evaluation order and outcomes", () => {
       const check = result.checks.find((check: any) => check.primitive === "written_before")
       expect(check.result).toBe("fail")
       expect(check.detail).toMatch(/src\/a\.ts/)
+    })
+  })
+
+  describe("run rule evaluation (Amendment A25)", () => {
+    // Amendment A25 (increment 10): run rules execute via the run
+    // module instead of deferring — the wiring the increment-5
+    // suite named ("the wiring that calls it for run rules is
+    // increment 10's"). check_overlap verifies the run touched the
+    // stage's changed files (the opt-in overlap check, §8); an
+    // unbound command role fails the check, never throws through
+    // evaluation.
+    const runFlow = (name: string, rule: Record<string, unknown>) =>
+      simpleFlow({
+        name,
+        scope: { red: { write: ["tests", "impl", "docs"] }, green: { write: ["impl"] } },
+        transitions: { "red -> green": [rule] },
+      })
+
+    test("a passing run passes the check and the transition grants", async () => {
+      const { evaluateTransition } = await import("./transitions.ts")
+      const worktree = await gitWorktree()
+      const { instanceId, resolved } = await startSimple(worktree, runFlow("run-pass", { run: "test", expect: "pass" }))
+      const result = await evaluateTransition({
+        worktree,
+        instanceId,
+        definition: resolved.definition,
+        policy: { paths: { tests: ["test/**"] }, commands: { test: "true" } },
+        to: "green",
+        events: [],
+        requestId: "req-run-pass",
+      })
+      expect(result.checks.find((check: any) => check.primitive === "run").result).toBe("pass")
+      expect(result.outcome).toBe("granted")
+    })
+
+    test("a failing run fails naming the expectation", async () => {
+      const { evaluateTransition } = await import("./transitions.ts")
+      const worktree = await gitWorktree()
+      const { instanceId, resolved } = await startSimple(worktree, runFlow("run-fail", { run: "test", expect: "pass" }))
+      const result = await evaluateTransition({
+        worktree,
+        instanceId,
+        definition: resolved.definition,
+        policy: { paths: { tests: ["test/**"] }, commands: { test: "false" } },
+        to: "green",
+        events: [],
+        requestId: "req-run-fail",
+      })
+      expect(result.outcome).toBe("denied")
+      const check = result.checks.find((check: any) => check.primitive === "run")
+      expect(check.result).toBe("fail")
+      expect(check.detail).toMatch(/expected pass, got exit 1/)
+    })
+
+    test("check_overlap passes when the run touched a changed file", async () => {
+      const { evaluateTransition } = await import("./transitions.ts")
+      const worktree = await gitWorktree()
+      const { instanceId, resolved } = await startSimple(worktree, runFlow("run-overlap", { run: "test", expect: "pass", check_overlap: true }))
+      await writeFile(join(worktree, "test", "a.test.ts"), "test one\ntest two\n")
+      const result = await evaluateTransition({
+        worktree,
+        instanceId,
+        definition: resolved.definition,
+        policy: { paths: { tests: ["test/**"] }, commands: { test: "echo touched >> test/a.test.ts" } },
+        to: "green",
+        events: [{ path: "test/a.test.ts", seq: 1 }],
+        requestId: "req-run-overlap",
+      })
+      const check = result.checks.find((check: any) => check.primitive === "run")
+      expect(check.result).toBe("pass")
+      expect(check.evidence.overlap).toBe(true)
+    })
+
+    test("check_overlap fails naming the gap when the run touched nothing changed", async () => {
+      const { evaluateTransition } = await import("./transitions.ts")
+      const worktree = await gitWorktree()
+      const { instanceId, resolved } = await startSimple(worktree, runFlow("run-nooverlap", { run: "test", expect: "pass", check_overlap: true }))
+      await writeFile(join(worktree, "test", "a.test.ts"), "test one\ntest two\n")
+      const result = await evaluateTransition({
+        worktree,
+        instanceId,
+        definition: resolved.definition,
+        policy: { paths: { tests: ["test/**"] }, commands: { test: "true" } },
+        to: "green",
+        events: [{ path: "test/a.test.ts", seq: 1 }],
+        requestId: "req-run-nooverlap",
+      })
+      expect(result.outcome).toBe("denied")
+      const check = result.checks.find((check: any) => check.primitive === "run")
+      expect(check.result).toBe("fail")
+      expect(check.detail).toMatch(/test\/a\.test\.ts/)
+    })
+
+    test("an unbound command role fails closed, never throws", async () => {
+      const { evaluateTransition } = await import("./transitions.ts")
+      const worktree = await gitWorktree()
+      const { instanceId, resolved } = await startSimple(worktree, runFlow("run-unbound", { run: "test", expect: "pass" }))
+      const result = await evaluateTransition({
+        worktree,
+        instanceId,
+        definition: resolved.definition,
+        policy: { paths: { tests: ["test/**"] }, commands: {} },
+        to: "green",
+        events: [],
+        requestId: "req-run-unbound",
+      })
+      expect(result.outcome).toBe("denied")
+      expect(result.checks.find((check: any) => check.primitive === "run").result).toBe("fail")
     })
   })
 

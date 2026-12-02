@@ -137,14 +137,24 @@ export async function acquireMutex(worktree: string, timeoutMs: number): Promise
       }
     } catch (error: any) {
       if (error?.code !== "EEXIST") fail("state_error", `Cannot acquire state mutex: ${error?.message ?? error}`)
-      let alive = true
+      // Only a file that parses to a provably dead pid is reclaimed.
+      // An unparseable file means a live holder mid-write as often as
+      // a dead holder's wreckage — deleting it lets two holders in
+      // (the bug the concurrent-appends suite caught, which the
+      // pid-scan narrowed but did not close: an empty file or a
+      // truncation before the pid field still matched nothing and
+      // was deleted from under a live holder). So an unparseable
+      // file is never deleted: waiters sleep until the holder
+      // finishes or the deadline fails closed and loud.
+      let dead = false
       try {
         const raw = await readFile(mutexPath, "utf8")
-        alive = isPidAlive(JSON.parse(raw)?.pid)
+        const pid = JSON.parse(raw)?.pid
+        dead = typeof pid === "number" && Number.isInteger(pid) && pid > 0 && !isPidAlive(pid)
       } catch {
-        alive = false
+        dead = false
       }
-      if (!alive) {
+      if (dead) {
         try {
           await rm(mutexPath, { force: true })
         } catch {

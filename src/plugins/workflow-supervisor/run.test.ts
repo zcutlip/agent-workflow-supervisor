@@ -38,9 +38,12 @@
 // 21 tests, all pinning new behavior on the missing ./run.ts module.
 // No implementation exists for any of them. All execution tests run
 // real host-side commands (POSIX shell utilities only).
+// Amended once (A24, 2026-12-02): executeCommand records touched
+// files (created/modified/deleted by content hash; identical
+// rewrite untouched). Now 24 tests.
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { readFile } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { cleanupTemporaryDirectories, temporaryDirectory } from "./contract-support.ts"
 
@@ -273,5 +276,56 @@ describe("rule-ID persistence", () => {
     expect(back.evidence.exitCode).toBe(0)
     expect(back.evidence.output).toBe("hi\n")
     expect(back.evidence.truncated).toBe(false)
+  })
+})
+
+describe("touched files (Amendment A24)", () => {
+  // Amendment A24 (increment 10): executeCommand snapshots the
+  // tree before and after the spawn and records content-hash
+  // differences as touched. Created, modified, and deleted files
+  // count; an identical rewrite does not (same bytes, not a touch).
+  // The opt-in overlap check consumes this record; the check itself
+  // lives in wiring.ts (verifyRunOverlap) and the rule option in
+  // transitions.ts (A25).
+  async function gitWorktree(): Promise<string> {
+    const worktree = await temporaryDirectory()
+    await writeFile(join(worktree, "keep.txt"), "keep\n")
+    await writeFile(join(worktree, "change.txt"), "before\n")
+    await writeFile(join(worktree, "gone.txt"), "gone\n")
+    const proc = Bun.spawnSync(["git", "init"], { cwd: worktree })
+    if (proc.exitCode !== 0) throw new Error("git init failed")
+    const add = Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "add", "-A"], { cwd: worktree })
+    if (add.exitCode !== 0) throw new Error("git add failed")
+    const commit = Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-m", "init"], { cwd: worktree })
+    if (commit.exitCode !== 0) throw new Error("git commit failed")
+    return worktree
+  }
+
+  test("created, modified, and deleted files are all touched", async () => {
+    const { executeCommand } = await import("./run.ts")
+    const worktree = await gitWorktree()
+    const record = await executeCommand({
+      worktree,
+      command: "echo new > created.txt && echo after > change.txt && rm gone.txt",
+      timeoutMs: 10_000,
+    })
+    expect(record.exitCode).toBe(0)
+    expect(record.touched.sort()).toEqual(["change.txt", "created.txt", "gone.txt"])
+  })
+
+  test("an identical rewrite is not a touch", async () => {
+    const { executeCommand } = await import("./run.ts")
+    const worktree = await gitWorktree()
+    const record = await executeCommand({ worktree, command: "printf 'before\\n' > change.txt", timeoutMs: 10_000 })
+    expect(record.exitCode).toBe(0)
+    expect(record.touched).toEqual([])
+  })
+
+  test("a read-only run touches nothing", async () => {
+    const { executeCommand } = await import("./run.ts")
+    const worktree = await gitWorktree()
+    const record = await executeCommand({ worktree, command: "cat keep.txt", timeoutMs: 10_000 })
+    expect(record.exitCode).toBe(0)
+    expect(record.touched).toEqual([])
   })
 })

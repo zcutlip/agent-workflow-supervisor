@@ -44,6 +44,8 @@ interface BadgeState {
   blockedOn?: string[]
   muted?: boolean
   review?: { checkpointID: string; verdict: string; hasFindings: boolean } | null
+  stage?: string | null
+  stageEntrySnapshot?: string | null
 }
 
 interface SupervisionDetail {
@@ -372,6 +374,34 @@ export default Plugin.define({
               .catch((error) => debug(`checkpoint request ${sessionID} failed: ${String(error)}`))
           },
         },
+        {
+          id: "local.workflow-supervisor.transition",
+          title: "Approve the pending workflow transition (user grant)",
+          group: "Workflow",
+          palette: true,
+          slash: { name: "ws-transition", arguments: true },
+          run: (input?: string) => {
+            const sessionID = context.ui.router.current()?.sessionID
+            if (!sessionID) return
+            // Increment 10 — the user-only grant surface (§10). Blank target
+            // means the pending transition's own target. The server pins
+            // source: USER_GRANT_SOURCE; the builder can never forge it.
+            const to = typeof input === "string" && input.trim() !== "" ? input.trim() : undefined
+            void rpc
+              .workflowTransition({ sessionID, ...(to === undefined ? {} : { to }) })
+              .then((result: any) => {
+                debug(`transition ${sessionID}: advanced=${result?.advanced} ${result?.reason ?? ""}`)
+                if (result?.advanced === false && result?.reason) {
+                  void context.ui.toast({
+                    title: "Transition blocked",
+                    message: result.reason,
+                  })
+                }
+                void refreshBadge(sessionID)
+              })
+              .catch((error) => debug(`transition ${sessionID} failed: ${String(error)}`))
+          },
+        },
       ],
     }))
 
@@ -387,6 +417,7 @@ export default Plugin.define({
         }
         if (!badge.active) return null
         const parts = [`ws:${badge.mode}`]
+        if (badge.stage) parts.push(badge.stage)
         if (badge.hasUnresolved) parts.push(`${badge.attempts}/${badge.limit}`)
         if (badge.episodeMode === "collab") parts.push("collab")
         if (badge.muted) parts.push("muted")
