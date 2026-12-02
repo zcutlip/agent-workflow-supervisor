@@ -7,7 +7,7 @@
 // start one is increment 10's wiring.
 
 import { createHash, randomBytes } from "node:crypto"
-import { mkdir, readFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import {
   appendIncident,
@@ -133,17 +133,31 @@ function listWorktreeFiles(worktree: string): string[] {
   return result.stdout.split("\0").filter((entry) => entry !== "")
 }
 
+export { listWorktreeFiles }
+
 async function takeStageEntrySnapshot(worktree: string, instanceId: string): Promise<string> {
   const files: Record<string, string> = {}
+  const blobs: Array<{ path: string; bytes: Uint8Array }> = []
   for (const path of listWorktreeFiles(worktree).sort()) {
     const bytes = await readFile(join(worktree, path))
     files[path] = `sha256:${sha256Hex(bytes)}`
+    blobs.push({ path, bytes })
   }
   const manifest = { files }
   const ref = sha256Hex(new TextEncoder().encode(JSON.stringify(manifest)))
+  // Entry content, for line-level diffs against the manifest (increment
+  // 4): the manifest stays hashes-only at snapshots/<ref>; blobs ride
+  // in the sibling snapshots/blobs/<ref>/ tree.
+  for (const blob of blobs) {
+    const target = join(statePath(worktree, "instances", instanceId, "snapshots", "blobs", ref), blob.path)
+    await mkdir(join(target, ".."), { recursive: true })
+    await writeFile(target, blob.bytes)
+  }
   await writeJsonAtomic(worktree, join("instances", instanceId, "snapshots", ref), manifest)
   return ref
 }
+
+export { takeStageEntrySnapshot }
 
 export async function startInstance(input: {
   worktree: string
