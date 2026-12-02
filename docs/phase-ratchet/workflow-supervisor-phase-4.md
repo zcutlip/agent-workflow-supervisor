@@ -310,6 +310,84 @@ participate — now pins a role-matching ignored first-file with an
 observed then-change (the slice the diff backstop actually
 misses). 2 tests rewritten, both failed pre-fix for the right
 reason (wrong expectation, not wrong code).
+Amendment A23 (2026-12-02, driven stage field; surfaced by
+Increment 10 before its lock): stages gain optional driven
+"user" | "agent" (contract §12) with absent defaulting to agent
+at read time (no default filled — built-in deep-equals stay
+byte-identical). Invalid values fail closed naming the stage with
+an "invalid driven" message (not the generic unknown-field
+rejection). 4 tests added to the locked A5 suite.
+Amendment A24 (2026-12-02, run touched files + check_overlap;
+surfaced by Increment 10 before its lock): executeCommand
+snapshots the tree around the spawn and records content-hash
+differences as touched (created/modified/deleted; identical
+rewrite untouched). The opt-in check_overlap rule option verifies
+the run touched the stage's changed files. 3 tests added to the
+locked A13 suite; the run branch is wired in transitions.ts
+(A25 below).
+Amendment A25 (2026-12-02, run-branch wiring; surfaced by
+Increment 10 before its lock): run rules execute via the run
+module instead of deferring — the wiring the increment-5 suite
+named. Unbound roles fail the check, never throw. 5 tests added
+to the locked A11 suite; the deferred-types test drops run
+(review + approval still defer).
+Amendment A28 (2026-12-02, correction-round lockdown; surfaced by
+the increment-10 implementation gate): (1) A27's pid-scan is
+superseded — dead-only reclamation. A waiter may delete the mutex
+file ONLY when it parses to a provably dead pid; an unparseable
+file (empty, truncated, mid-write) is never deleted, because
+deleting a possibly-live holder's file is what let two holders
+in. The scan's residual hole (empty/truncated-before-pid deleted
+from under a live holder) is closed rather than narrowed; a
+second pinned case (empty file never reclaimed, waiters time out
+loud) joins the A9 suite, which now carries 2 mutex-liveness
+tests. (2) The wiring suite's 3 verifyRunOverlap tests import
+from run.ts, its real home; the wiring.ts re-export was
+test-only scaffolding and is removed. Test semantics unchanged.
+Amendment A27 (2026-12-02, mutex liveness; surfaced during
+Increment 10 implementation before its lock): acquireMutex's
+reclaim path no longer deletes an unparseable file while its pid
+is alive. A holder mid-write shows partial JSON; reclaiming on
+the parse error alone deleted a live lock and let two holders
+in, losing appends under concurrency (probe: 9/10 rounds lost
+updates pre-fix, zero post-fix). Superseded by A28's dead-only
+reclamation the same day.
+Increment 10 implementation gate (2026-12-02): CONCERNS (dead
+exports, silent capture, A27 narrowed) → correction round
+CONCERNS (fence nested unparseably, unrecorded amendment,
+two exports still test-only) → second corrections
+SUPPORTS_TRANSITION, no findings →
+increment-10-implementation-gate.md. Rounds 1-3 ran through a
+general agent (prose fence — a process defect, disclosed); the
+closing verification ran through the registered fenced reviewer:
+NOT_REQUESTED on an unnamed-gate envelope (envelope's fault), then
+named-gate re-ask SUPPORTS_TRANSITION, no findings. Residual:
+three unused imports in wiring.ts ride to increment 11's cleanup.
+Implementation 390/390
+(1286 assertions, 19 files); A27/A28 amendment trail and the
+re-locked hashes above are part of this gate's record. Live
+host verification (fence fires, stage skip, routing flip,
+informed envelope) is the done-criterion step in a supervised
+project — increment 11's opening act.
+Lock A26 (2026-12-02, Increment 10 RED suite + A23/A24/A25
+amendment locks; wiring re-locked under A28): 50 tests (39 wiring
++ 4 driven + 3 touched + 5 run-branch, minus the narrowed
+deferral), all failing on the missing modules, exports, fields,
+and branches; baseline 333 green (383 total, 333 pass). SUPPORTS
+after three rounds (CONCERNS five findings → CONCERNS evidence
+double-count → SUPPORTS) → increment-10-red-gate.md.
+`src/plugins/workflow-supervisor/wiring.test.ts` sha256
+f6e40a2eb3afbb3758d63ee27d555b6ed3f8bd1a1967b318811860daa8293dea
+(re-locked under A28: verifyRunOverlap imports from run.ts).
+`src/plugins/workflow-supervisor/instances.test.ts` sha256
+b78a28d4c95188f08c044ed3bcf7ed738e426671056c0c688f83fcfc74ebd70f
+(re-locked under A28: the second mutex-liveness case, empty file).
+`src/plugins/workflow-supervisor/definitions.test.ts` sha256
+9bb035d7ea175918af90103af5468d92ae30c76c0aa26cb6225ecad924b0510a.
+`src/plugins/workflow-supervisor/run.test.ts` sha256
+e78a4fc414598fb51cd7cb8815aac4d31285e192ae33f3b4621db2f6808e1e10.
+`src/plugins/workflow-supervisor/transitions.test.ts` sha256
+400f3bb583a981c8e56d0c506bd30308b20f4b28a819b384f50a2838ba019aea.
 Lock A21 (2026-12-01, Increment 9 RED suite + A20 amendment lock,
 re-locked under A22 after the amendment gate): 39 tests (13 writes
 + 12 classify + 11 chronology + 3 A20 integration), all failing on
