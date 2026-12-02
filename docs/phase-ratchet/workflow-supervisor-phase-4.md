@@ -264,4 +264,9 @@ Suite `src/plugins/workflow-supervisor/transitions.test.ts`
   174 green (205 total, 174 pass, 809 assertions).
 - Gates: RED two rounds (CONCERNS self-transition tests + unpinned
   lines + vacuous no-write + misattribution → SUPPORTS) →
-  increment-4-red-gate.md. Implementation gate not yet run.
+  increment-4-red-gate.md. Implementation gate one round (SUPPORTS,
+  no findings — writer produces exactly what the reader asserts; no
+  holes in scope mapping or the committed check) →
+  increment-4-implementation-gate.md. Implementation: `transitions.ts`
+  + additive instances.ts snapshot blobs. Green 205/205, 888
+  assertions. Increment 4 complete per the plan's ritual.
