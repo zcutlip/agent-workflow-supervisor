@@ -221,9 +221,8 @@ Suite `src/plugins/workflow-supervisor/definitions.test.ts`
   fixture; same-file hash isolation; real two-tier precedence; four
   missing negatives) — details in the gate file.
 - Gates: RED two rounds (SUPPORTS; SUPPORTS after A6) + audit READY
-  → increment-1-red-gate.md. Implementation two rounds (CONCERNS
-  artifact hole → SUPPORTS, path-traced) →
-  increment-1-implementation-gate.md.
+  → increment-1-red-gate.md. Implementation two rounds (CONCERNS →
+  SUPPORTS) → increment-1-implementation-gate.md.
 - Built: `definition.ts` (866 lines) + policy `paths`/`commands`.
   Green 149/149, 493 assertions.
 
@@ -232,11 +231,9 @@ Suite `src/plugins/workflow-supervisor/authoring.test.ts`
 - Hash `3ad9c812ddeb7d9829620fecf679b87ff15a321b39419878e26a029053df21b4`.
 - RED (A7): 6 tests, all failing on the missing shipped files; baseline
   149 green (155 total, 149 pass, 493 assertions).
-- Gates: RED two rounds (CONCERNS bullet-3-unpinned + placement
-  citation → SUPPORTS) → increment-2-red-gate.md. Implementation two
-  rounds (CONCERNS unexecutable override passage → SUPPORTS, every
-  claim traced to engine lines) →
-  increment-2-implementation-gate.md.
+- Gates: RED two rounds (CONCERNS → SUPPORTS) →
+  increment-2-red-gate.md. Implementation two rounds (CONCERNS →
+  SUPPORTS) → increment-2-implementation-gate.md.
 - Built: four catalogue fixtures + the definition-authoring skill.
   Green 155/155, 517 assertions.
 
@@ -246,51 +243,27 @@ Suite `src/plugins/workflow-supervisor/instances.test.ts`
   (A9 lock hash `f7b309aecf1d8da1adc20bad4add6b2a3c81c0c418914678058b47cc8e555a1b`).
 - RED (A9 → A10): 19 tests, all failing on the missing modules;
   baseline 155 green (174 total, 155 pass, 517 assertions).
-- A10: two environment corrections (stat/isDirectory for the
-  directory check; `-c commit.gpgsign=false` for fixture commits in
-  this sandbox) — details in the gate file. Implementation needed no
-  change for either.
-- Gates: RED two rounds (CONCERNS three satisfiability defects +
-  unpinned atomic writes + undisclosed deferral → SUPPORTS) →
-  increment-3-red-gate.md. Implementation one round (SUPPORTS, no
-  findings — A8 faithfully realized, A10 demonstrably test-only) →
+- A10: two environment corrections, test-only (stat/isDirectory;
+  gpgsign off in-sandbox) — details in the gate file.
+- Gates: RED two rounds (CONCERNS → SUPPORTS) →
+  increment-3-red-gate.md. Implementation one round (SUPPORTS) →
   increment-3-implementation-gate.md.
 - Built: `state.ts` + `instances.ts`. Green 174/174, 809 assertions.
 
-### Increment 4 — Transitions and deterministic rules — RED LOCKED, implementation pending
+### Increment 4 — Transitions and deterministic rules — COMPLETE
 Suite `src/plugins/workflow-supervisor/transitions.test.ts`
 - Hash `79e1c69a25b1342773d04c09204c7568ab20ec70a7c4d74307e7db84c40c4716`.
 - RED (A11): 31 tests, all failing on the missing module; baseline
   174 green (205 total, 174 pass, 809 assertions).
-- Gates: RED two rounds (CONCERNS self-transition tests + unpinned
-  lines + vacuous no-write + misattribution → SUPPORTS) →
-  increment-4-red-gate.md. Implementation gate one round (SUPPORTS,
-  no findings — writer produces exactly what the reader asserts; no
-  holes in scope mapping or the committed check) →
-  increment-4-implementation-gate.md. Implementation: `transitions.ts`
-  + additive instances.ts snapshot blobs. Green 205/205, 888
-  assertions. Increment 4 complete per the plan's ritual.
-Amendment A12 (2026-12-01, Increment 5 scoping; recorded before the
-suite locks): (1) the run-evidence output cap, unnamed in the
-companion ("the evidence size limit") and the contract, is 64 KiB —
-over-limit output is cut with truncated:true and the result computed
-on the full output. Bounded evidence; revisit if a gate needs more
-context. (2) Plan bullet (c) (first-hand authoritative;
-task-history correlation for builder claims) stays increment-10
-wiring policy; what increment 5 pins is the evidence record's
-self-sufficiency for that correlation.
-Lock A13 (2026-12-01, Increment 5 RED suite): run execution locked
-after a three-round gate — CONCERNS (persistence unpinned,
-truncation-then-match unpinned, order claim overstated, cap without
-authority, default as constant-only), corrections applied pre-lock
-(keyed write-path test; NEEDLE-past-cut and stderr-only matching
-tests; concatenation recorded-not-pinned; A12 authorizing the cap;
-behavioral default-timeout test), then a second CONCERNS on the new
-persistence fixture (instance setup on a gitless dir, unsatisfiable)
-fixed by passing an arbitrary ID straight to the write path, then
-SUPPORTS_TRANSITION (docs/phase-ratchet/increment-5-red-gate.md).
-`src/plugins/workflow-supervisor/run.test.ts` sha256
-a56becde31863d251f0498c1f3c02b9d771cdcec871f66f30fe4147c4e8a4f62.
-RED at lock: 21 tests, all failing on the missing ./run.ts module;
-the 205 pre-existing tests all green (226 total, 205 pass, 888
-assertions).
+- Gates: RED two rounds (CONCERNS → SUPPORTS) →
+  increment-4-red-gate.md. Implementation one round (SUPPORTS) →
+  increment-4-implementation-gate.md.
+- Built: `transitions.ts` + snapshot blobs. Green 205/205, 888 assertions.
+
+### Increment 5 — Run execution — COMPLETE
+Suite `src/plugins/workflow-supervisor/run.test.ts`
+- Hash `a56becde31863d251f0498c1f3c02b9d771cdcec871f66f30fe4147c4e8a4f62`.
+- RED (A13): 21 tests, all failing on the missing module; baseline 205 green (226 total, 205 pass, 888 assertions).
+- A12: output cap 64 KiB (bounded evidence; revisit); bullet (c) authority → increment 10.
+- Gates: RED three rounds (CONCERNS → CONCERNS → SUPPORTS) → increment-5-red-gate.md. Implementation one round (SUPPORTS) → increment-5-implementation-gate.md.
+- Built: `run.ts` + `persistRuleEvidence` extraction. Green 226/226, 940 assertions, no locked file touched.
