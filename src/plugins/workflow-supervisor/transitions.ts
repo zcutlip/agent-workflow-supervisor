@@ -156,6 +156,33 @@ function slug(id: string): string {
   return id.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "")
 }
 
+/** Keyed persistence for one rule's record. Pure write path shared by
+ *  the evaluator and later wiring (increment 10 calls this for run
+ *  rules once they execute for real). */
+export async function persistRuleEvidence(input: {
+  worktree: string
+  instanceId: string
+  requestId: string
+  id: string
+  record: {
+    kind: "scope" | "locks" | "rule"
+    primitive?: string
+    result: "pass" | "fail" | "deferred"
+    detail?: string
+    evidence?: Record<string, unknown>
+  }
+}): Promise<void> {
+  const base = join("instances", input.instanceId, "transitions", input.requestId)
+  await writeJsonAtomic(input.worktree, join(base, "rules", `${slug(input.id)}.json`), {
+    id: input.id,
+    kind: input.record.kind,
+    ...(input.record.primitive !== undefined ? { primitive: input.record.primitive } : {}),
+    result: input.record.result,
+    ...(input.record.detail !== undefined ? { detail: input.record.detail } : {}),
+    ...(input.record.evidence !== undefined ? { evidence: input.record.evidence } : {}),
+  })
+}
+
 export async function evaluateTransition(input: {
   worktree: string
   instanceId: string
@@ -372,13 +399,18 @@ export async function evaluateTransition(input: {
     checks: checks.map((check) => ({ id: check.id, result: check.result })),
   }
   for (const check of checks) {
-    await writeJsonAtomic(input.worktree, join(base, "rules", `${slug(check.id)}.json`), {
+    await persistRuleEvidence({
+      worktree: input.worktree,
+      instanceId: input.instanceId,
+      requestId,
       id: check.id,
-      kind: check.kind,
-      ...(check.primitive !== undefined ? { primitive: check.primitive } : {}),
-      result: check.result,
-      ...(check.detail !== undefined ? { detail: check.detail } : {}),
-      ...(check.evidence !== undefined ? { evidence: check.evidence } : {}),
+      record: {
+        kind: check.kind,
+        ...(check.primitive !== undefined ? { primitive: check.primitive } : {}),
+        result: check.result,
+        ...(check.detail !== undefined ? { detail: check.detail } : {}),
+        ...(check.evidence !== undefined ? { evidence: check.evidence } : {}),
+      },
     })
   }
   await writeJsonAtomic(input.worktree, join(base, "transition.json"), transitionRecord)
