@@ -275,8 +275,9 @@ Suite `src/plugins/workflow-supervisor/informed.test.ts`
 - Gates: RED two rounds (CONCERNS clean-case pending vs §10 → SUPPORTS) → increment-6-red-gate.md. Implementation gate one round (SUPPORTS, no findings) → increment-6-implementation-gate.md.
 - Built: `enforced` in transitions.ts + rubric in envelope + markers.ts. Green 245/245, 977 assertions.
 
-### Increment 7 — Review and approval primitives — RED LOCKED, implementation pending
+### Increment 7 — Review and approval primitives — COMPLETE
 Suites `src/plugins/workflow-supervisor/review.test.ts` + `grants.test.ts`
 - Hashes: review `2f8f7a601acaba92a137aeae9117fc17f7926da7b89f7816f311f651131911b4`; grants `08571a5efbc46dc081c52fdea97377c316002d75a8ebfd2a815bfede1190d239`.
 - RED (A15): 21 tests, all failing on the missing modules (8 review + 13 grants); baseline 245 green (266 total, 245 pass, 977 assertions).
-- Gates: RED one round (SUPPORTS, no findings) → increment-7-red-gate.md. Implementation gate not yet run.
+- Gates: RED one round (SUPPORTS, no findings) → increment-7-red-gate.md. Implementation one round (SUPPORTS, no findings) → increment-7-implementation-gate.md.
+- Built: `review.ts` + `grants.ts`. Green 266/266, 1027 assertions, no locked file touched.
