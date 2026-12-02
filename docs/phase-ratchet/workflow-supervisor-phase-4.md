@@ -267,3 +267,9 @@ Suite `src/plugins/workflow-supervisor/run.test.ts`
 - A12: output cap 64 KiB (bounded evidence; revisit); bullet (c) authority → increment 10.
 - Gates: RED three rounds (CONCERNS → CONCERNS → SUPPORTS) → increment-5-red-gate.md. Implementation one round (SUPPORTS) → increment-5-implementation-gate.md.
 - Built: `run.ts` + `persistRuleEvidence` extraction. Green 226/226, 940 assertions, no locked file touched.
+
+### Increment 6 — Informed advisory — RED LOCKED, implementation pending
+Suite `src/plugins/workflow-supervisor/informed.test.ts`
+- Hash `238a9d18589efb6f71c63f6fcba957cb1441c99c0ae474ff5954923a0441d442`.
+- RED (A14): 19 tests, 15 failing (9 missing module, 5 missing enforced surface, 1 missing rubric), 4 guards green; baseline 226 green (245 total, 230 pass, 957 assertions).
+- Gates: RED two rounds (CONCERNS clean-case pending vs §10 → SUPPORTS) → increment-6-red-gate.md. Implementation gate not yet run.
