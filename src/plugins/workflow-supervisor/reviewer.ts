@@ -39,6 +39,12 @@ export function envelope(input: {
   steeringHistory?: { count: number; latest?: string }
   question?: string
   verifiedRules?: string[]
+  /**
+   * Increment 6 — the playbook's stage rubric rides the envelope when
+   * a definition is present. Contract-only mode sends nothing: the
+   * reviewer judges against the contract alone.
+   */
+  stageRubric?: { stage: string; description: string }
 }): string {
   // /ws-review <question> — the typed question is the assignment: it
   // replaces the generic explicit-trigger request line, and the review
@@ -105,6 +111,14 @@ export function envelope(input: {
   const history = (input.steeringHistory?.count ?? 0) > 0
     ? `Previously delivered steering: ${input.steeringHistory?.count} message(s), latest ${input.steeringHistory?.latest}. Findings repeating them are reported as "previously steered, still unresolved" — never as new.`
     : "Previously delivered steering: none in the evidence."
+  // Phase 4, increment 6 — the stage rubric, when the checkpoint
+  // runs under a playbook. Absent in contract-only mode.
+  const rubric =
+    input.stageRubric !== undefined &&
+    typeof input.stageRubric.stage === "string" &&
+    typeof input.stageRubric.description === "string"
+      ? [`Stage: ${input.stageRubric.stage}`, `Stage rubric: ${input.stageRubric.description}`]
+      : []
   // Phase 4 — the gate lists which rules it mechanically verified, so the
   // reviewer never assumes a check happened that did not.
   const verified =
@@ -115,6 +129,7 @@ export function envelope(input: {
     request,
     ...(attribution.length === 0 ? [] : ["", ...attribution]),
     ...(deferNote === undefined ? [] : ["", deferNote]),
+    ...(rubric.length === 0 ? [] : ["", ...rubric]),
     "",
     "Mode: checkpoint",
     ...(questionAssignment !== undefined
@@ -157,6 +172,7 @@ export async function runReviewer(input: {
   steeringHistory?: { count: number; latest?: string }
   question?: string
   verifiedRules?: string[]
+  stageRubric?: { stage: string; description: string }
 }): Promise<{ sessionID: string; report: string; usage: any }> {
   const session = await input.client.session.create({
     agent: "workflow-reviewer",

@@ -36,10 +36,11 @@ export interface TransitionCheck {
   result: CheckResult
   detail?: string
   evidence?: Record<string, unknown>
+  enforced: boolean
 }
 
 export interface TransitionEvaluation {
-  outcome: "granted" | "denied" | "deferred"
+  outcome: "granted" | "denied" | "deferred" | "pending"
   from: string
   to: string
   reason?: string
@@ -170,6 +171,7 @@ export async function persistRuleEvidence(input: {
     result: "pass" | "fail" | "deferred"
     detail?: string
     evidence?: Record<string, unknown>
+    enforced: boolean
   }
 }): Promise<void> {
   const base = join("instances", input.instanceId, "transitions", input.requestId)
@@ -180,6 +182,7 @@ export async function persistRuleEvidence(input: {
     result: input.record.result,
     ...(input.record.detail !== undefined ? { detail: input.record.detail } : {}),
     ...(input.record.evidence !== undefined ? { evidence: input.record.evidence } : {}),
+    enforced: input.record.enforced,
   })
 }
 
@@ -192,6 +195,14 @@ export async function evaluateTransition(input: {
   from?: string
   events?: WindowEvent[]
   requestId?: string
+  /**
+   * Increment 6 — informed advisory runs the same code with
+   * enforced:false. Every check is annotated; validation failures
+   * still deny (malformed requests are not enforcement); the outcome
+   * follows §10 (denied > pending-on-fail-or-approval > deferred >
+   * granted). Default true preserves the locked enforce behavior.
+   */
+  enforced?: boolean
 }): Promise<TransitionEvaluation> {
   const record = await readInstance({ worktree: input.worktree, instanceId: input.instanceId })
   const from = input.from ?? (record.stage as string)
@@ -381,11 +392,25 @@ export async function evaluateTransition(input: {
     }
   }
 
-  const outcome = checks.some((check) => check.result === "fail")
-    ? "denied"
-    : checks.some((check) => check.result === "deferred")
-      ? "deferred"
-      : "granted"
+  const enforced = input.enforced ?? true
+  // Every check carries the mode it ran under; the annotation happens
+  // once, after evaluation, so the rule code paths stay identical.
+  for (const check of checks) check.enforced = enforced
+
+  const declaresApproval = transitions[edge].some(
+    (rule) => typeof rule === "object" && rule !== null && "approval" in rule,
+  )
+  const outcome = enforced
+    ? checks.some((check) => check.result === "fail")
+      ? "denied"
+      : checks.some((check) => check.result === "deferred")
+        ? "deferred"
+        : "granted"
+    : checks.some((check) => check.result === "fail") || declaresApproval
+      ? "pending"
+      : checks.some((check) => check.result === "deferred")
+        ? "deferred"
+        : "granted"
 
   const requestId = input.requestId ?? `rt-${Date.now().toString(36)}`
   const base = join("instances", input.instanceId, "transitions", requestId)
@@ -396,7 +421,7 @@ export async function evaluateTransition(input: {
     to: input.to,
     outcome,
     ...(outcome === "denied" && checks.length === 0 ? {} : {}),
-    checks: checks.map((check) => ({ id: check.id, result: check.result })),
+    checks: checks.map((check) => ({ id: check.id, result: check.result, enforced: check.enforced })),
   }
   for (const check of checks) {
     await persistRuleEvidence({
@@ -410,6 +435,7 @@ export async function evaluateTransition(input: {
         result: check.result,
         ...(check.detail !== undefined ? { detail: check.detail } : {}),
         ...(check.evidence !== undefined ? { evidence: check.evidence } : {}),
+        enforced: check.enforced,
       },
     })
   }
