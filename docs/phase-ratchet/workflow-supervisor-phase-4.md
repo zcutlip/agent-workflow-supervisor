@@ -293,6 +293,38 @@ manifest-unchanged assertion), and re-requesting reopen on an open
 reopen rejects instead of silently re-entering RED entry and
 advancing the cycle again. 3 tests added (all failed pre-fix, pass
 post-fix).
+Amendment A20 (2026-12-01, A11 written_before tests evaluative;
+surfaced by Increment 9 before its lock): the lock-time deferral
+("written_before defers naming increment 9") is replaced with
+evaluation against the durable log — the exact replacement the
+original test anticipated; the deferred-types test drops the rule
+and asserts no written_before check is emitted. 3 integration
+tests added (pass/unknown/deny on the log). The other deferred
+types (run/review/approval) are untouched.
+Amendment A22 (2026-12-01, chronology suite corrections; surfaced
+during implementation before the suite locked green): the non-role
+test asserted unknown under enforce, contradicting graded
+strictness — now pins unknown below enforce and fail in enforce;
+the flagged-path test used a role-less path that can never
+participate — now pins a role-matching ignored first-file with an
+observed then-change (the slice the diff backstop actually
+misses). 2 tests rewritten, both failed pre-fix for the right
+reason (wrong expectation, not wrong code).
+Lock A21 (2026-12-01, Increment 9 RED suite + A20 amendment lock,
+re-locked under A22 after the amendment gate): 39 tests (13 writes
++ 12 classify + 11 chronology + 3 A20 integration), all failing on
+the missing modules; baseline 293 green (332 total, 293 pass, 1079
+assertions). SUPPORTS after three rounds (CONCERNS fixtures/at/
+count/blind-spot → SUPPORTS → A22 SUPPORTS) → increment-9-red-gate.md.
+`src/plugins/workflow-supervisor/writes.test.ts` sha256
+ba6f66014f94ef03f092bb91981ae8e328fe0036dd235aa4770ae71cd15ca274.
+`src/plugins/workflow-supervisor/classify.test.ts` sha256
+d2b82b5ae6a676ea9dcd2dcc4de35e8f4ecff5b4e7ce557fdf3b9b3cb53496ba.
+`src/plugins/workflow-supervisor/chronology.test.ts` sha256
+3cc702a0ddd851be849d7f22304abcaedac3459cb8235c8cef125cf2e6f933bd
+(re-captured under A22: non-role both-modes, flagged role-matching).
+`src/plugins/workflow-supervisor/transitions.test.ts` sha256
+a15a6f0bfe6e73d604d528f261afec797bf8382e7f53292032a5382065f32e95.
 
 ### Increment 6 — Informed advisory — COMPLETE
 Suite `src/plugins/workflow-supervisor/informed.test.ts`
@@ -315,3 +347,8 @@ Suites `src/plugins/workflow-supervisor/locks.test.ts` + amended A11 locks tests
 - RED: baseline 265 green (290 total, 265 pass, 1026 assertions); 25 fail as designed (24 missing-module + 1 amended expectation).
 - Gates: RED two rounds (CONCERNS reset-unpinned + stale count → SUPPORTS) → increment-8-red-gate.md. Amendment one round (SUPPORTS) → increment-8-amendment-gate.md. Implementation three rounds (CONCERNS side-doors → CONCERNS placement + double-reopen → SUPPORTS) → increment-8-implementation-gate.md.
 - Built: `locks.ts` + the transitions.ts locks branch + the `enterStage` relocation. Green 293/293, 1080 assertions, no locked file touched beyond the A18/A19 call sites.
+
+### Increment 9 — Write log, classifier, `written_before` — COMPLETE
+Suites `src/plugins/workflow-supervisor/writes.test.ts` + `classify.test.ts` + `chronology.test.ts` + amended A11 (A20)
+- Gates: RED two rounds (CONCERNS fixtures/at/count/blind-spot → SUPPORTS) → increment-9-red-gate.md. Amendment one round (SUPPORTS) → increment-9-amendment-gate.md. Implementation one round (SUPPORTS, two wording minors closed without re-gate) → increment-9-implementation-gate.md.
+- Built: `writes.ts` + `classify.ts` + `chronology.ts` + the transitions.ts `written_before` branch + cycle markers + `acquireMutex` export. Green 332/332, 1160 assertions, no locked file touched beyond the A20/A22 suites.
