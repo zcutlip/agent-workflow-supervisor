@@ -274,6 +274,25 @@ evaluation against active manifests — the exact replacement the
 original test anticipated; no manifests taken means nothing active
 (pass, vacuously). 1 test replaced, 2 added (taken-clean,
 taken-violated). The no-locks test is untouched.
+Amendment A18 (2026-12-01, completeReopen takes the policy; surfaced
+during implementation before the suite locked green): the
+replacement manifest needs role→glob mapping, so completeReopen
+gains a required `policy` input mirroring takeLock — no stale-glob
+hazard, single source of truth stays the current policy. 4 call
+sites updated (3 negative-path, 1 composition); negative tests throw
+before policy use, so their behavior is unchanged.
+Amendment A19 (2026-12-01, reopening locks reject re-take and
+release; surfaced by the implementation gate): while a lock is
+reopening, takeLock and releaseLock reject naming the open reopen —
+otherwise a re-take or release silently changes the locked set
+without the granted RED evidence §11 requires. completeReopen is
+the sole closer; no abandon path (none was asked for). Correction
+round: the takeLock guard moved above the manifest write (a guard
+that throws after writing is theater — verified by a new
+manifest-unchanged assertion), and re-requesting reopen on an open
+reopen rejects instead of silently re-entering RED entry and
+advancing the cycle again. 3 tests added (all failed pre-fix, pass
+post-fix).
 
 ### Increment 6 — Informed advisory — COMPLETE
 Suite `src/plugins/workflow-supervisor/informed.test.ts`
@@ -289,9 +308,10 @@ Suites `src/plugins/workflow-supervisor/review.test.ts` + `grants.test.ts`
 - Gates: RED one round (SUPPORTS, no findings) → increment-7-red-gate.md. Implementation one round (SUPPORTS, no findings) → increment-7-implementation-gate.md.
 - Built: `review.ts` + `grants.ts`. Green 266/266, 1027 assertions, no locked file touched.
 
-### Increment 8 — Locks — RED LOCKED, implementation pending
+### Increment 8 — Locks — COMPLETE
 Suites `src/plugins/workflow-supervisor/locks.test.ts` + amended A11 locks tests
-- Lock A17 (2026-12-01, Increment 8 RED suite + A16 amendment lock): 22-test locks suite, all failing on the missing module; A11 locks describe amended (deferral replaced by vacuous-pass, taken-clean, taken-violated).
-- Hashes: locks `6c7094fae5553d8daa6c55137ca4a7e9781efad49f7e83bc60d5380c8fcd838a`; transitions `59b242a05542a189c74f94b4e51cb0451b9031ce86cf27f76c69777c6d107819`.
+- Lock A17 (2026-12-01, Increment 8 RED suite + A16 amendment lock, re-locked under A18/A19 after the amendment and implementation gates): 25-test locks suite; A11 locks describe amended (deferral replaced by vacuous-pass, taken-clean, taken-violated).
+- Hashes: locks `dd42e4fd241c482ff7a63a4e9c82244d2ae38ea1510f9fb0296b9c234058fc92` (A18: +policy on 4 completeReopen calls; A19: +3 reopening-guard tests); transitions `59b242a05542a189c74f94b4e51cb0451b9031ce86cf27f76c69777c6d107819` (unchanged).
 - RED: baseline 265 green (290 total, 265 pass, 1026 assertions); 25 fail as designed (24 missing-module + 1 amended expectation).
-- Gates: RED two rounds (CONCERNS reset-unpinned + stale count → SUPPORTS) → increment-8-red-gate.md. Implementation gate not yet run.
+- Gates: RED two rounds (CONCERNS reset-unpinned + stale count → SUPPORTS) → increment-8-red-gate.md. Amendment one round (SUPPORTS) → increment-8-amendment-gate.md. Implementation three rounds (CONCERNS side-doors → CONCERNS placement + double-reopen → SUPPORTS) → increment-8-implementation-gate.md.
+- Built: `locks.ts` + the transitions.ts locks branch + the `enterStage` relocation. Green 293/293, 1080 assertions, no locked file touched beyond the A18/A19 call sites.
