@@ -182,200 +182,86 @@ fields plus this contract.
 
 ## Lock record
 
-RED suite locked 2026-11-30 after independent gate review
-(SUPPORTS_TRANSITION, one non-blocking header-count fix applied):
-`definition.test.ts` sha256 67d4a0225cf7746d7346e322aeae3627148dd761d9e46c5a80c82f13f56ed1bf,
-`transition.test.ts` sha256 96fae5404a204e22104115fd8a35b8deeb1b71d29befdf75b52d9331ebbf0594.
-RED at lock: 30 tests, 0 pass, 30 fail (28 missing-module, 1 live
-PolicyError, 1 envelope assertion). Amendments henceforth recorded, never
-silently rewritten.
+### Retired: the bundled suite (reference only)
+Locked 2026-11-30: 30 tests, 0 pass, 30 fail (28 missing-module,
+1 live PolicyError, 1 envelope assertion). Amended once (A1: two
+test-side fixes, no contract change; GREEN 124/124, 460 assertions).
+Then retired to `docs/phase-ratchet/superseded/` (A2) — one suite
+cannot pin eleven increments. Hashes: `definition.test.ts`
+`67d4a0225cf7746d7346e322aeae3627148dd761d9e46c5a80c82f13f56ed1bf` /
+`07f9323579f3998ef30faa62d99d192e3079affa55a27bfcf5620367a5d45e0a`
+(post-A1); `transition.test.ts`
+`96fae5404a204e22104115fd8a35b8deeb1b71d29befdf75b52d9331ebbf0594` /
+`57f837f10fb6863ac27221a7fc36536478f9ed2a196a505907bba722bb5c49c6`
+(post-A1). Baseline after removal:
+94 tests across 6 files, green.
 
-Amendment A1 (2026-11-30, pre-implementation): two test-side fixes, no
-contract change. (1) definition.test.ts role-bindings test referenced an
-unimported `resolveDefinition` (ReferenceError); fixed the import.
-(2) transition.test.ts used the unrealistic filename `test.ts`, which no
-test-file matcher should recognize; switched to `test/x.test.ts` vs
-`src/x.ts`. New hashes: `definition.test.ts`
-07f9323579f3998ef30faa62d99d192e3079affa55a27bfcf5620367a5d45e0a,
-`transition.test.ts`
-57f837f10fb6863ac27221a7fc36536478f9ed2a196a505907bba722bb5c49c6.
-GREEN at A1: 124/124 pass, 460 assertions, all 8 files.
+### Plan amendments
+- A3 (2026-11-30): 11 increments — authoring/catalogue and run
+  execution split out; core runtime wiring (10) and the end-to-end
+  gate with live grant-path verification (11) added; bundled step 8
+  replaced (bundled increments certify simplifications).
+- A4 (2026-11-30): authoring/catalogue mapped to §15 step 2 (`(g)`).
+- A8 (2026-11-30): state mutex ported from the companion's flock to
+  an exclusive-create PID-file lock (Bun's node:fs exposes no flock;
+  FFI would add platform libc paths to an otherwise pure-TypeScript
+  plugin). Same advisory semantics; tradeoff: liveness checks can wait
+  out a pid-reuse window before failing closed. Recorded before the
+  Increment 3 suite locked, so the suite pins the amended mechanism
+  openly.
 
-Amendment A2 (2026-11-30, supersession of the bundled suite): the 30-test
-bundled RED suite is retired to `docs/phase-ratchet/superseded/` as
-reference only — it cannot pin eleven increments, and the attempt
-produced tests certifying simplified shapes. Both test files leave the
-runner; the seven scaffold modules are deleted; resulting baseline 94
-tests across 6 files, verified green. The `policy.ts` playbook-pointer
-field and the `reviewer.ts` verified-rules line stay (additive, genuinely
-needed). No fresh RED run applies: the suite is retired, not amended;
-each per-increment suite gets its own RED run and lock.
+### Increment 1 — Definitions core — COMPLETE
+Suite `src/plugins/workflow-supervisor/definitions.test.ts`
+- Hash `3b9a3097f2bad1fbb6716be89d1a989f7cc238a228cabd0c6064c5a4293bc2e0`
+  (A5 lock hash `a3a556d01096d9b9451bc90c5d3b5664a80a07480b4a102a49018b745736f954`).
+- RED (A5 → A6): 55 tests, 53 fail (51 missing module + 2 live
+  policy), 2 guards green; baseline 94 green (149 total, 96 pass,
+  387 assertions).
+- A6: five audit corrections (sync matcher form; valid reload
+  fixture; same-file hash isolation; real two-tier precedence; four
+  missing negatives) — details in the gate file.
+- Gates: RED two rounds (SUPPORTS; SUPPORTS after A6) + audit READY
+  → increment-1-red-gate.md. Implementation two rounds (CONCERNS
+  artifact hole → SUPPORTS, path-traced) →
+  increment-1-implementation-gate.md.
+- Built: `definition.ts` (866 lines) + policy `paths`/`commands`.
+  Green 149/149, 493 assertions.
 
-Amendment A3 (2026-11-30, build-order amendment to 11 increments):
-authoring/catalogue split out, run execution split out, core runtime
-wiring (new increment 10) and the end-to-end gate with live grant-path
-verification (new increment 11) added as final increments, replacing the
-bundled step 8. Reason: bundled increments certify simplifications and
-the live grant verification was sequenced before its own wiring.
+### Increment 2 — Definition authoring and catalogue — COMPLETE
+Suite `src/plugins/workflow-supervisor/authoring.test.ts`
+- Hash `3ad9c812ddeb7d9829620fecf679b87ff15a321b39419878e26a029053df21b4`.
+- RED (A7): 6 tests, all failing on the missing shipped files; baseline
+  149 green (155 total, 149 pass, 493 assertions).
+- Gates: RED two rounds (CONCERNS bullet-3-unpinned + placement
+  citation → SUPPORTS) → increment-2-red-gate.md. Implementation two
+  rounds (CONCERNS unexecutable override passage → SUPPORTS, every
+  claim traced to engine lines) →
+  increment-2-implementation-gate.md.
+- Built: four catalogue fixtures + the definition-authoring skill.
+  Green 155/155, 517 assertions.
 
-Amendment A4 (2026-11-30, mapping `(g)`): authoring/catalogue moves to
-§15 step 2 in the amended order.
+### Increment 3 — Instances, snapshots, ledger — COMPLETE
+Suite `src/plugins/workflow-supervisor/instances.test.ts`
+- Hash `8574c7d2cdc99c86e68e1b7c28aabfc98a9c96314fd8e9d25bdd33263d8225dd`
+  (A9 lock hash `f7b309aecf1d8da1adc20bad4add6b2a3c81c0c418914678058b47cc8e555a1b`).
+- RED (A9 → A10): 19 tests, all failing on the missing modules;
+  baseline 155 green (174 total, 155 pass, 517 assertions).
+- A10: two environment corrections (stat/isDirectory for the
+  directory check; `-c commit.gpgsign=false` for fixture commits in
+  this sandbox) — details in the gate file. Implementation needed no
+  change for either.
+- Gates: RED two rounds (CONCERNS three satisfiability defects +
+  unpinned atomic writes + undisclosed deferral → SUPPORTS) →
+  increment-3-red-gate.md. Implementation one round (SUPPORTS, no
+  findings — A8 faithfully realized, A10 demonstrably test-only) →
+  increment-3-implementation-gate.md.
+- Built: `state.ts` + `instances.ts`. Green 174/174, 809 assertions.
 
-Lock A5 (2026-11-30, Increment 1 RED suite): definitions core locked
-after an independent gate review returned SUPPORTS_TRANSITION with no
-findings (docs/phase-ratchet/increment-1-red-gate.md).
-`src/plugins/workflow-supervisor/definitions.test.ts` sha256
-a3a556d01096d9b9451bc90c5d3b5664a80a07480b4a102a49018b745736f954.
-RED at lock: 51 tests — 49 failing on the missing ./definition.ts
-module (47) and live policy rejections of the paths/commands bindings
-(2), 2 regression guards green by design; the 94 pre-existing tests
-all green. Amendments henceforth recorded with a fresh RED run and new
-hashes before implementation resumes.
-
-Amendment A6 (2026-11-30, Increment 1 suite corrections from the independent
-audit; five changes, no contract change):
-(1) The negative policy test wrapped the synchronous parseWorkflowPolicy in
-`await expect(...).rejects.toThrow` — a matcher shape that can never go
-green because the throw escapes before the matcher runs. Now
-`expect(() => ...).toThrow(...)` in the sync form, with the command
-assertion first so RED fails on a missing-validation reason rather than a
-vacuous unknown-field match.
-(2) The reload fixture removed stage `red` while inheriting `red` scope,
-the `red -> green` transition, and its lock — invalid, so a correct
-validator rejects before reloadPins is reached. The narrowed definition
-is now fully valid: only `green`/`done` stages, matching scope, a single
-`green -> done` transition, no locks.
-(3) The whole-definition hash test compared two different names, which a
-name-and-stages hash would already satisfy. Now the same file is
-re-resolved after editing one transition's rules only, with name equality
-asserted, so the test discriminates the full-content hash.
-(4) The user-tier test never placed the same name in two tiers, so it
-proved nothing about precedence. Now project and user both define
-`scope-guard`: project wins; removing the project file lets the user file
-win over the builtin.
-(5) Four missing negatives: a changed policy hash is a mismatch naming the
-policy; a child whose override invalidates the merged result is rejected;
-scope naming an unknown stage and a lock at an undeclared edge are
-rejected, named; an unbound command role is rejected, named. The three
-existing reResolvePins call sites gain the explicit policySha256 input
-the new mismatch case requires.
-Fresh RED at A6: 55 tests — 53 failing (51 missing ./definition.ts
-module, 2 live policy rejections of the paths/commands bindings), 2
-regression guards green by design; the 94 pre-existing tests all green
-(149 total, 96 pass, 387 assertions). New hash: `definitions.test.ts`
-3b9a3097f2bad1fbb6716be89d1a989f7cc238a228cabd0c6064c5a4293bc2e0.
-Post-A6 gate review (2026-11-30, four-question envelope per the
-self-review skill): SUPPORTS_TRANSITION, no findings — fidelity,
-completeness (nine plan bullets walked), satisfiability (matcher and
-fixture audits), and mechanics all verified statically
-(docs/phase-ratchet/increment-1-red-gate.md, post-A6 section). The
-amended suite is the locked baseline for implementation.
-Independent audit (2026-11-30): READY TO IMPLEMENT, no remaining
-findings — the audit re-ran the suite itself and confirmed the A6
-evidence (149/96/53, 387 assertions; 51 missing-module; 2 live policy
-with the command-first fix verified; hash matching the lock record).
-Gate and audit verdicts agree.
-Implementation (2026-11-30): `definition.ts` built against the locked
-suite (built-ins verbatim, full §8 validation, tier search with the
-no-config floor, §2.3 pins, §2.1 hardening, single-parent extends,
-host part bindings, by-primitive-type overrides) plus the additive
-policy `paths`/`commands` bindings. Three corrections made during the
-build, all disclosed: name-vs-file check moved last (the companion
-prescribes no §8 order); user-tier containment retargeted to the user
-root per §2.1's user-tier exemption; and the artifact rule's nested spec
-gained unknown-field rejection plus a role-or-path requirement after
-the implementation gate's CONCERNS finding. Implementation gate: two
-rounds — CONCERNS (artifact hole), then SUPPORTS_TRANSITION on the
-follow-up with the finding path-traced and closed
-(docs/phase-ratchet/increment-1-implementation-gate.md). Suite green
-throughout: 149/149, 493 assertions, no locked file touched. Increment
-1 complete per the plan's ritual.
-Lock A7 (2026-11-30, Increment 2 RED suite): definition authoring and
-catalogue locked after a two-round gate — CONCERNS (bullet 3 unpinned;
-unsupported placement citation), corrections applied pre-lock
-(all six obligations substring-pinned, header authority restated to the
-plan text alone), then SUPPORTS_TRANSITION with no findings
-(docs/phase-ratchet/increment-2-red-gate.md).
-`src/plugins/workflow-supervisor/authoring.test.ts` sha256
-3ad9c812ddeb7d9829620fecf679b87ff15a321b39419878e26a029053df21b4.
-RED at lock: 6 tests, all failing on missing shipped files (the package
-workflows/ catalogue and the in-package authoring skill); the 149
-pre-existing tests all green (155 total, 149 pass, 493 assertions). The
-evidence file records a corrected failure-shape decomposition after the
-gate caught an invented explanation — the honest accounting stands in
-the record.
-Implementation (2026-11-30): the four catalogue fixtures shipped at
-`src/plugins/workflow-supervisor/workflows/*.jsonc` (deep-equal to the
-in-code constants, proven by the suite's loader round) and the
-definition-authoring skill at
-`src/plugins/workflow-supervisor/skills/definition-authoring/SKILL.md`
-carrying all six pinned obligations. One correction during the gate:
-the skill's override passage originally told readers to override
-parameters "in the project policy" — a mechanism the engine does not
-have; rewritten to the mechanisms that exist (shallow merge in the
-definition file, engine-side parameter-level overrides with the
-user-facing entry point deferred to runtime wiring, policy carrying
-pointer and bindings). Implementation gate: two rounds — CONCERNS
-(unexecutable override instruction), then SUPPORTS_TRANSITION with
-every mechanism claim traced to engine lines and no new defects
-(docs/phase-ratchet/increment-2-implementation-gate.md). Suite green:
-155/155, 517 assertions, no locked file touched. Increment 2 complete
-per the plan's ritual.
-Amendment A8 (2026-11-30, state mutex port; surfaced by the Increment 3
-RED gate before lock): the companion specifies the state mutex as an
-OS-level `flock` on the `.mutex` file (workflow-format.md §9.4). Our
-runtime is Bun, whose `node:fs` surface exposes no `flock`, and an FFI
-route would add platform-specific libc paths to a plugin that is
-otherwise pure TypeScript. The mutex is therefore ported as an
-exclusive-create lock file carrying `{ pid, at }`, with the same
-advisory semantics: it orders the engine's own processes, it is
-reclaimed when the holding pid is no longer alive, acquisition retries
-bounded by a timeout (10 s default, injectable for tests), and expiry
-fails closed as a state error. Tradeoff stated: a kernel-held flock
-releases on process death unconditionally, while the pid-file port
-relies on liveness checks and can wait out a pid-reuse window before
-failing closed. Recorded before the Increment 3 suite locks, so the
-suite pins the amended mechanism openly rather than silently.
-Lock A9 (2026-11-30, Increment 3 RED suite): instances, snapshots,
-ledger locked after a two-round gate — CONCERNS (three satisfiability
-defects: a fixture removing a nonexistent field, a ledger-encoding
-assertion no globally sorted line could satisfy, a mutex test pinning
-the companion's flock through a PID-file that holds no lock; plus
-atomic writes unpinned and an undisclosed deferral), corrections
-applied pre-lock (real-field fixture, contract-correct encoding pin,
-Amendment A8 recording the PID-file port, an observable-property
-atomic test, the restart deferral disclosed), then
-SUPPORTS_TRANSITION (docs/phase-ratchet/increment-3-red-gate.md).
-`src/plugins/workflow-supervisor/instances.test.ts` sha256
-f7b309aecf1d8da1adc20bad4add6b2a3c81c0c418914678058b47cc8e555a1b.
-RED at lock: 19 tests, all failing on the missing ./state.ts (10) and
-./instances.ts (9) modules; the 155 pre-existing tests all green
-(174 total, 155 pass, 517 assertions). One minor follow-up finding —
-a reversed import split in the evidence file — was corrected after the
-verdict with the empirical count.
-Amendment A10 (2026-12-01, Increment 3 suite environment corrections;
-surfaced by the first GREEN run, no contract change):
-(1) The ensureStateRoot test asserted directory existence with
-`Bun.file(dir).exists()`, which returns false for directories on this
-runtime — no implementation could ever satisfy it. Now asserts via
-stat/isDirectory.
-(2) The suite's git helper ran `git commit` without disabling signing;
-the sandbox global config sets commit.gpgsign=true with a 1Password
-SSH socket unreachable here, so every fixture commit failed with
-"failed to write commit object", leaving HEAD unborn (baseline null,
-tree never clean). Commit invocations now pass
-`-c commit.gpgsign=false`; the "real git worktree" premise is intact,
-only the sandbox-unavailable signing is disabled.
-Both are test-side corrections to environment facts the read-only gate
-could not observe; the implementation needed no change for either.
-Suite sha256 at A10:
-8574c7d2cdc99c86e68e1b7c28aabfc98a9c96314fd8e9d25bdd33263d8225dd.
-Implementation GREEN at A10: 174/174, 809 assertions, first
-post-amendment run; evidence at
-.opencode/workflow-review/increment-3-green.txt. Implementation gate
-(2026-12-01): SUPPORTS_TRANSITION, no findings — the A8 tradeoff
-faithfully realized, every non-deferred bullet genuinely delivered,
-the 19 tests exercising real observable state with no scaffolding,
-and the A10 corrections demonstrably test-only
-(docs/phase-ratchet/increment-3-implementation-gate.md). Increment 3
-complete per the plan's ritual.
+### Increment 4 — Transitions and deterministic rules — RED LOCKED, implementation pending
+Suite `src/plugins/workflow-supervisor/transitions.test.ts`
+- Hash `79e1c69a25b1342773d04c09204c7568ab20ec70a7c4d74307e7db84c40c4716`.
+- RED (A11): 31 tests, all failing on the missing module; baseline
+  174 green (205 total, 174 pass, 809 assertions).
+- Gates: RED two rounds (CONCERNS self-transition tests + unpinned
+  lines + vacuous no-write + misattribution → SUPPORTS) →
+  increment-4-red-gate.md. Implementation gate not yet run.
