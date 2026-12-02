@@ -1,19 +1,24 @@
 // Phase 4, Increment 4 — transition requests and deterministic rules
-// (except `run` and `written_before`). Contract:
+// (except `run`). Contract:
 // docs/phase-ratchet/workflow-supervisor-phase-4.md §§6–7 plus §15 step
 // 4, adopting the companion evaluation order (§5.4) and rule semantics
 // (§6). Locked suite: transitions.test.ts (A11). Internal-only:
-// `run`/`review`/`approval`/`written_before` evaluate as deferred
-// (owning increments 5/9/7/7); the lock half of step 1 defers to 8.
-// Integration lands in increment 10.
+// `run`/`review`/`approval` evaluate as deferred
+// (owning increments 5/7/7); the lock half of step 1 defers to 8.
+// `written_before` evaluates against the durable log (increment 9:
+// unknown below enforce is non-denying and rides to granted on
+// recorded results). Integration lands in increment 10.
 
-import { readFile } from "node:fs/promises"
+import { readFile, stat } from "node:fs/promises"
 import { join } from "node:path"
 import {
+  diffSinceSnapshot,
   listWorktreeFiles,
   readInstance,
 } from "./instances.ts"
 import { evaluateLocks } from "./locks.ts"
+import { evaluateWrittenBefore } from "./chronology.ts"
+import { cycleStartSnapshot, readWriteEvents } from "./writes.ts"
 import { utcNow, writeJsonAtomic } from "./state.ts"
 
 export interface PolicyBindings {
@@ -27,7 +32,7 @@ export interface WindowEvent {
   seq: number
 }
 
-export type CheckResult = "pass" | "fail" | "deferred"
+export type CheckResult = "pass" | "fail" | "deferred" | "unknown"
 
 export interface TransitionCheck {
   id: string
@@ -49,7 +54,6 @@ export interface TransitionEvaluation {
 
 const DEFERRED_OWNERS: Record<string, string> = {
   run: "increment 5 (run execution)",
-  written_before: "increment 9 (durable write log)",
   review: "increment 7 (review primitive)",
   approval: "increment 7 (approval primitive)",
 }
@@ -258,6 +262,7 @@ export async function evaluateTransition(input: {
   )
 
   const window = input.events ?? []
+  const enforcedFlag = input.enforced ?? true
   for (let index = 0; index < transitions[edge].length; index++) {
     const rule = transitions[edge][index]
     const id = `${edge}#${index + 1}`
@@ -279,6 +284,62 @@ export async function evaluateTransition(input: {
           ? { id, kind: "rule", primitive, result: "pass", evidence: { matched: unique, minFiles, count: unique.length } }
           : { id, kind: "rule", primitive, result: "fail", detail: `changed '${rule.changed}': ${unique.length} file(s), need ${minFiles}`, evidence: { matched: unique, minFiles, count: unique.length } },
       )
+      continue
+    }
+    if (primitive === "written_before") {
+      const spec = rule.written_before as { first: string; then: string }
+      const cycle = record.cycle as number
+      const logEvents = await readWriteEvents({ worktree: input.worktree, instanceId: input.instanceId, cycle })
+      const windowWrites = logEvents
+        .filter((event) => event.kind === "write")
+        .map((event) => ({ seq: event.seq as number, path: event.path as string }))
+      const flagged = [...new Set(
+        logEvents
+          .filter((event) => event.kind === "shell" && event.mayWrite === true)
+          .flatMap((event) => (event.paths as string[]) ?? []),
+      )].sort()
+      const shellExists: string[] = []
+      for (const flaggedPath of flagged) {
+        try {
+          await stat(join(input.worktree, flaggedPath))
+          shellExists.push(flaggedPath)
+        } catch {
+          // Missing from disk: nothing to order, ignore.
+        }
+      }
+      // Changed since the cycle started: the cycle-start marker's
+      // snapshot is the baseline retries stay inside of.
+      const marker = await cycleStartSnapshot({ worktree: input.worktree, instanceId: input.instanceId, cycle })
+      if (marker === null) {
+        const detail = `written_before: no cycle-start marker for cycle ${cycle}`
+        checks.push(
+          enforcedFlag
+            ? { id, kind: "rule", primitive, result: "fail", detail, evidence: { reason: detail } }
+            : { id, kind: "rule", primitive, result: "unknown", detail, evidence: { reason: detail } },
+        )
+        continue
+      }
+      const changedPaths = (await diffSinceSnapshot({ worktree: input.worktree, instanceId: input.instanceId, snapshot: marker })).map(
+        (file) => file.path,
+      )
+      const verdict = evaluateWrittenBefore({
+        first: spec.first,
+        then: spec.then,
+        policy: input.policy,
+        changedPaths,
+        events: windowWrites,
+        shellPaths: flagged,
+        shellExists,
+        enforced: enforcedFlag,
+      })
+      checks.push({
+        id,
+        kind: "rule",
+        primitive,
+        result: verdict.result,
+        detail: verdict.detail,
+        evidence: verdict.evidence as unknown as Record<string, unknown>,
+      })
       continue
     }
     if (primitive === "diff_budget") {

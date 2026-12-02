@@ -121,7 +121,7 @@ function isPidAlive(pid: unknown): boolean {
   }
 }
 
-async function acquireMutex(worktree: string, timeoutMs: number): Promise<() => Promise<void>> {
+export async function acquireMutex(worktree: string, timeoutMs: number): Promise<() => Promise<void>> {
   const mutexPath = statePath(worktree, ".mutex")
   const deadline = Date.now() + timeoutMs
   const mine = JSON.stringify({ at: utcNow(), pid: process.pid })

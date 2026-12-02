@@ -21,6 +21,7 @@ import {
   writeTextAtomic,
 } from "./state.ts"
 import { recordPins, type ResolvedDefinition } from "./definition.ts"
+import { markCycleStart } from "./writes.ts"
 
 const CURRENT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z-[0-9a-f]{4}\n?$/
 
@@ -191,6 +192,9 @@ export async function enterStage(input: {
     cycle: startsCycle ? (record.cycle as number) + 1 : record.cycle,
   }
   await writeJsonAtomic(input.worktree, join("instances", input.instanceId, "instance.json"), updated)
+  // Every stage entry marks its cycle so the chronology rule can
+  // diff against the cycle's first snapshot.
+  await markCycleStart({ worktree: input.worktree, instanceId: input.instanceId, cycle: updated.cycle as number, snapshot: ref })
   return updated
 }
 
@@ -234,6 +238,9 @@ export async function startInstance(input: {
     contractSha256: await contractHash(input.worktree, input.contractPath),
   }
   const stageEntrySnapshot = await takeStageEntrySnapshot(input.worktree, instanceId)
+  // Cycle 1 begins here: mark it so the chronology rule can diff
+  // the current tree against the cycle's start.
+  await markCycleStart({ worktree: input.worktree, instanceId, cycle: 1, snapshot: stageEntrySnapshot })
   const record = {
     baseline,
     cycle: 1,
@@ -278,10 +285,19 @@ export async function diffSinceEntry(input: {
   instanceId: string
 }): Promise<Array<{ path: string; status: "modified" | "added" | "deleted" }>> {
   const record = await readInstance(input)
+  return diffSinceSnapshot({ worktree: input.worktree, instanceId: input.instanceId, snapshot: record.stageEntrySnapshot as string })
+}
+
+/** Changed paths since an arbitrary snapshot ref (entry snapshots, cycle-start markers). */
+export async function diffSinceSnapshot(input: {
+  worktree: string
+  instanceId: string
+  snapshot: string
+}): Promise<Array<{ path: string; status: "modified" | "added" | "deleted" }>> {
   let manifest: unknown
   try {
     manifest = JSON.parse(
-      await readFile(statePath(input.worktree, "instances", input.instanceId, "snapshots", record.stageEntrySnapshot), "utf8"),
+      await readFile(statePath(input.worktree, "instances", input.instanceId, "snapshots", input.snapshot), "utf8"),
     )
   } catch (error: any) {
     fail("state_error", `State error: cannot read stage-entry snapshot: ${error?.message ?? error}`)

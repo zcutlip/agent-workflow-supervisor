@@ -14,10 +14,14 @@
 //   A16 replaced the lock-time deferral with evaluation — the exact
 //   replacement the original test named); no manifests taken means
 //   nothing active: pass, vacuously.
-// - `run`, `review`, `approval`, `written_before` are recorded as
-//   deferred results naming their owning increment (5, 7, 7, 9); they
-//   are never executed here. Outcome: denied if any check fails, else
-//   deferred if any check is deferred, else granted.
+// - `run`, `review`, `approval` are recorded as deferred results
+//   naming their owning increment (5, 7, 7); they are never executed
+//   here. `written_before` was deferred to 9 at lock time; Amendment
+//   A20 (increment 9) replaces the deferral with evaluation against
+//   the durable log — the exact replacement the original test named.
+//   Outcome: denied if any check fails, else deferred if any check
+//   is deferred, else granted (unknown is non-denying and rides to
+//   granted on recorded results).
 // - The event window is an explicit input (cycle-window write events as
 //   {path, seq} lists). Which events belong to the current cycle is
 //   increment 9/10's wiring; this increment pins what the rules do
@@ -55,12 +59,9 @@
 //   live under instances/<id>/transitions/<requestId>/rules/<slug>.json
 //   with a transition.json record alongside.
 //
-// 33 tests (31 at A11 lock + 2 net from the A16 amendment: the locks
-// describe went 2 tests to 4 — the deferral test replaced by
-// vacuous-pass, taken-clean, and taken-violated; no-locks untouched).
-// The 3 new/amended tests pin behavior on the missing ./locks.ts
-// module (new/taken paths) or the amended vacuous expectation; the
-// other 30 pin the existing, passing transitions.ts.
+// 36 tests (33 at A17 lock + 3 net from the A20 amendment: the
+// deferred-types test drops written_before, and the new
+// written_before describe adds pass/unknown/deny).
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -283,7 +284,6 @@ describe("evaluation order and outcomes", () => {
       transitions: {
         "red -> green": [
           { run: "test", expect: "pass" },
-          { written_before: { first: "tests", then: "impl" } },
           { review: "Looks right." },
           { approval: "user" },
         ],
@@ -302,9 +302,96 @@ describe("evaluation order and outcomes", () => {
     expect(result.outcome).toBe("deferred")
     const deferred = new Map(result.checks.map((check: any) => [check.primitive, check.detail]))
     expect(deferred.get("run")).toMatch(/increment 5/)
-    expect(deferred.get("written_before")).toMatch(/increment 9/)
     expect(deferred.get("review")).toMatch(/increment 7/)
     expect(deferred.get("approval")).toMatch(/increment 7/)
+    expect(result.checks.some((check: any) => check.primitive === "written_before")).toBe(false)
+  })
+
+  describe("implicit written_before check (Amendment A20)", () => {
+    // Amendment A20 (increment 9): written_before now evaluates
+    // against the durable log instead of deferring — the exact
+    // replacement the original test named ("naming increment 9").
+    // The red scope of these fixtures allows both roles because
+    // the tests pin ordering across a shared window, not TDD
+    // discipline; scope itself is pinned elsewhere.
+    const wbFlow = (name: string) =>
+      simpleFlow({
+        name,
+        scope: { red: { write: ["tests", "impl", "docs"] }, green: { write: ["impl"] } },
+        transitions: { "red -> green": [{ changed: "tests" }, { written_before: { first: "tests", then: "impl" } }] },
+      })
+
+    test("test writes before impl writes pass", async () => {
+      const { evaluateTransition } = await import("./transitions.ts")
+      const { recordWrite } = await import("./writes.ts")
+      const worktree = await gitWorktree()
+      const { instanceId, resolved } = await startSimple(worktree, wbFlow("wb-pass"))
+      const policy = policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"] })
+      await writeFile(join(worktree, "test", "a.test.ts"), "test one\ntest two\n")
+      await recordWrite({ worktree, instanceId, cycle: 1, sessionId: "s1", agentId: null, tool: "edit", path: join(worktree, "test", "a.test.ts") })
+      await writeFile(join(worktree, "src", "a.ts"), "export one\ntwo\n")
+      await recordWrite({ worktree, instanceId, cycle: 1, sessionId: "s1", agentId: null, tool: "edit", path: join(worktree, "src", "a.ts") })
+      const result = await evaluateTransition({
+        worktree,
+        instanceId,
+        definition: resolved.definition,
+        policy,
+        to: "green",
+        events: [{ path: "test/a.test.ts", seq: 1 }],
+        requestId: "req-wb-pass",
+      })
+      expect(result.outcome).toBe("granted")
+      expect(result.checks.find((check: any) => check.primitive === "written_before").result).toBe("pass")
+    })
+
+    test("an impl change with no write event is unknown below enforce, naming the file", async () => {
+      const { evaluateTransition } = await import("./transitions.ts")
+      const { recordWrite } = await import("./writes.ts")
+      const worktree = await gitWorktree()
+      const { instanceId, resolved } = await startSimple(worktree, wbFlow("wb-unknown"))
+      const policy = policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"] })
+      await writeFile(join(worktree, "test", "a.test.ts"), "test one\ntest two\n")
+      await recordWrite({ worktree, instanceId, cycle: 1, sessionId: "s1", agentId: null, tool: "edit", path: join(worktree, "test", "a.test.ts") })
+      await writeFile(join(worktree, "src", "a.ts"), "export one\ntwo\n")
+      const result = await evaluateTransition({
+        worktree,
+        instanceId,
+        definition: resolved.definition,
+        policy,
+        to: "green",
+        events: [{ path: "test/a.test.ts", seq: 1 }],
+        requestId: "req-wb-unknown",
+        enforced: false,
+      })
+      const check = result.checks.find((check: any) => check.primitive === "written_before")
+      expect(check.result).toBe("unknown")
+      expect(check.evidence.unobserved).toEqual(["src/a.ts"])
+      expect(result.outcome).toBe("granted")
+    })
+
+    test("an impl change with no write event denies in enforce, naming the file", async () => {
+      const { evaluateTransition } = await import("./transitions.ts")
+      const { recordWrite } = await import("./writes.ts")
+      const worktree = await gitWorktree()
+      const { instanceId, resolved } = await startSimple(worktree, wbFlow("wb-deny"))
+      const policy = policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"] })
+      await writeFile(join(worktree, "test", "a.test.ts"), "test one\ntest two\n")
+      await recordWrite({ worktree, instanceId, cycle: 1, sessionId: "s1", agentId: null, tool: "edit", path: join(worktree, "test", "a.test.ts") })
+      await writeFile(join(worktree, "src", "a.ts"), "export one\ntwo\n")
+      const result = await evaluateTransition({
+        worktree,
+        instanceId,
+        definition: resolved.definition,
+        policy,
+        to: "green",
+        events: [{ path: "test/a.test.ts", seq: 1 }],
+        requestId: "req-wb-deny",
+      })
+      expect(result.outcome).toBe("denied")
+      const check = result.checks.find((check: any) => check.primitive === "written_before")
+      expect(check.result).toBe("fail")
+      expect(check.detail).toMatch(/src\/a\.ts/)
+    })
   })
 
   test("a denied transition never executes review: the review rule stays deferred, not failed", async () => {
