@@ -43,10 +43,10 @@
 //   exact replacement the A11 test named. No manifests taken means
 //   nothing active: pass, vacuously.
 //
-// 22 tests, all pinning new behavior on the missing ./locks.ts
-// module (plus the missing active-lock plumbing). No implementation
-// exists for any of them. Persistence runs against real state
-// directories in real git worktrees (signing disabled per A10).
+// 25 tests: 24 pinning new behavior on the locks module, plus the
+// double-reopen rejection. The module is implemented; the suite runs
+// green against it. Persistence runs against real state directories
+// in real git worktrees (signing disabled per A10).
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -313,13 +313,15 @@ describe("sanctioned reopen", () => {
     const { USER_GRANT_SOURCE } = await import("./grants.ts")
     const worktree = await gitWorktree()
     const { instanceId, resolved } = await startTdd(worktree)
-    const { lockId } = await takeLock({ worktree, instanceId, roles: ["tests"], policy: fullPolicy(), at: "red -> green" })
+    const policy = fullPolicy()
+    const { lockId } = await takeLock({ worktree, instanceId, roles: ["tests"], policy, at: "red -> green" })
     await requestReopen({ worktree, instanceId, lockId, source: USER_GRANT_SOURCE, definition: resolved.definition })
     await expect(
       completeReopen({
         worktree,
         instanceId,
         lockId,
+        policy,
         redEvaluation: { instanceId, from: "red", to: "green", outcome: "denied" },
       }),
     ).rejects.toThrow(/denied|granted/i)
@@ -328,6 +330,7 @@ describe("sanctioned reopen", () => {
         worktree,
         instanceId,
         lockId,
+        policy,
         redEvaluation: { instanceId: "other", from: "red", to: "green", outcome: "granted" },
       }),
     ).rejects.toThrow(/other|instance/i)
@@ -338,16 +341,58 @@ describe("sanctioned reopen", () => {
     const { USER_GRANT_SOURCE } = await import("./grants.ts")
     const worktree = await gitWorktree()
     const { instanceId, resolved } = await startTdd(worktree)
-    const { lockId } = await takeLock({ worktree, instanceId, roles: ["tests"], policy: fullPolicy(), at: "red -> green" })
+    const policy = fullPolicy()
+    const { lockId } = await takeLock({ worktree, instanceId, roles: ["tests"], policy, at: "red -> green" })
     await requestReopen({ worktree, instanceId, lockId, source: USER_GRANT_SOURCE, definition: resolved.definition })
     await expect(
       completeReopen({
         worktree,
         instanceId,
         lockId,
+        policy,
         redEvaluation: { instanceId, from: "green", to: "refactor", outcome: "granted" },
       }),
     ).rejects.toThrow(/red -> green/)
+  })
+
+  test("re-taking a reopening lock is rejected, naming the open reopen", async () => {
+    const { takeLock, requestReopen } = await import("./locks.ts")
+    const { USER_GRANT_SOURCE } = await import("./grants.ts")
+    const { readFile } = await import("node:fs/promises")
+    const worktree = await gitWorktree()
+    const { instanceId, resolved } = await startTdd(worktree)
+    const policy = fullPolicy()
+    const { lockId } = await takeLock({ worktree, instanceId, roles: ["tests"], policy, at: "red -> green" })
+    await requestReopen({ worktree, instanceId, lockId, source: USER_GRANT_SOURCE, definition: resolved.definition })
+    const manifestPath = join(worktree, ".opencode", "workflow-state", "instances", instanceId, "locks", `${lockId}.json`)
+    const before = await readFile(manifestPath, "utf8")
+    await expect(takeLock({ worktree, instanceId, roles: ["tests"], policy, at: "red -> green" })).rejects.toThrow(/reopen/i)
+    // The rejected re-take is side-effect-free: the manifest still
+    // records the lock-time hashes.
+    expect(await readFile(manifestPath, "utf8")).toBe(before)
+  })
+
+  test("releasing a reopening lock is rejected, naming the open reopen", async () => {
+    const { takeLock, requestReopen, releaseLock } = await import("./locks.ts")
+    const { USER_GRANT_SOURCE } = await import("./grants.ts")
+    const worktree = await gitWorktree()
+    const { instanceId, resolved } = await startTdd(worktree)
+    const { lockId } = await takeLock({ worktree, instanceId, roles: ["tests"], policy: fullPolicy(), at: "red -> green" })
+    await requestReopen({ worktree, instanceId, lockId, source: USER_GRANT_SOURCE, definition: resolved.definition })
+    await expect(releaseLock({ worktree, instanceId, lockId })).rejects.toThrow(/reopen/i)
+  })
+
+  test("re-requesting reopen on an open reopen is rejected", async () => {
+    const { takeLock, requestReopen } = await import("./locks.ts")
+    const { USER_GRANT_SOURCE } = await import("./grants.ts")
+    const { readInstance } = await import("./instances.ts")
+    const worktree = await gitWorktree()
+    const { instanceId, resolved } = await startTdd(worktree)
+    const { lockId } = await takeLock({ worktree, instanceId, roles: ["tests"], policy: fullPolicy(), at: "red -> green" })
+    await requestReopen({ worktree, instanceId, lockId, source: USER_GRANT_SOURCE, definition: resolved.definition })
+    await expect(requestReopen({ worktree, instanceId, lockId, source: USER_GRANT_SOURCE, definition: resolved.definition })).rejects.toThrow(/already open/i)
+    // No second RED-entry reset happened: still cycle 2.
+    expect((await readInstance({ worktree, instanceId })).cycle).toBe(2)
   })
 
   test("the full sanctioned flow: reopen, amend under a fresh RED, replace the manifest", async () => {
@@ -398,6 +443,7 @@ describe("sanctioned reopen", () => {
       worktree,
       instanceId: started.instanceId,
       lockId,
+      policy,
       redEvaluation: { instanceId: started.instanceId, from: "red", to: "green", outcome: evaluation.outcome },
     })
     // The replacement manifest matches the amended files: checks pass

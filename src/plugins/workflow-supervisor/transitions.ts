@@ -13,6 +13,7 @@ import {
   listWorktreeFiles,
   readInstance,
 } from "./instances.ts"
+import { evaluateLocks } from "./locks.ts"
 import { utcNow, writeJsonAtomic } from "./state.ts"
 
 export interface PolicyBindings {
@@ -243,11 +244,17 @@ export async function evaluateTransition(input: {
     )
   }
 
-  const declaredLocks = (input.definition.locks ?? []) as unknown[]
+  const lockEval = await evaluateLocks({ worktree: input.worktree, instanceId: input.instanceId, policy: input.policy })
   checks.push(
-    declaredLocks.length === 0
-      ? { id: `${edge}#locks`, kind: "locks", result: "pass", evidence: { declaredLocks: 0 } }
-      : { id: `${edge}#locks`, kind: "locks", result: "deferred", detail: "Locks evaluate in increment 8" },
+    lockEval.pass
+      ? { id: `${edge}#locks`, kind: "locks", result: "pass", evidence: { locks: lockEval.results } }
+      : {
+        id: `${edge}#locks`,
+        kind: "locks",
+        result: "fail",
+        detail: `Lock violations: ${lockEval.results.flatMap((result) => result.violations).join("; ")}`,
+        evidence: { locks: lockEval.results },
+      },
   )
 
   const window = input.events ?? []
