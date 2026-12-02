@@ -12,7 +12,6 @@ import { join } from "node:path"
 import {
   listWorktreeFiles,
   readInstance,
-  takeStageEntrySnapshot,
 } from "./instances.ts"
 import { utcNow, writeJsonAtomic } from "./state.ts"
 
@@ -444,29 +443,8 @@ export async function evaluateTransition(input: {
   return { outcome, from, to: input.to, checks }
 }
 
-export async function enterStage(input: {
-  worktree: string
-  instanceId: string
-  stage: string
-  definition: Record<string, any>
-}): Promise<Record<string, any>> {
-  const record = await readInstance({ worktree: input.worktree, instanceId: input.instanceId })
-  if (record.status !== "active") {
-    throw new Error(`Cannot enter stage '${input.stage}': instance ${input.instanceId} has already ended`)
-  }
-  const stages = (input.definition.stages ?? {}) as Record<string, any>
-  if (typeof stages[input.stage] !== "object") {
-    throw new Error(`Unknown stage '${input.stage}': not defined in the workflow`)
-  }
-  const ref = await takeStageEntrySnapshot(input.worktree, input.instanceId)
-  const startsCycle = stages[input.stage].starts_cycle === true || input.stage === input.definition.initial
-  const updated = {
-    ...record,
-    stage: input.stage,
-    stageEnteredAt: utcNow(),
-    stageEntrySnapshot: ref,
-    cycle: startsCycle ? (record.cycle as number) + 1 : record.cycle,
-  }
-  await writeJsonAtomic(input.worktree, join("instances", input.instanceId, "instance.json"), updated)
-  return updated
-}
+// enterStage lives in instances.ts (instance-state primitive alongside
+// takeStageEntrySnapshot and readInstance). Re-exported here so the
+// increment-4 call sites keep working; new code imports it from
+// instances.ts directly.
+export { enterStage } from "./instances.ts"

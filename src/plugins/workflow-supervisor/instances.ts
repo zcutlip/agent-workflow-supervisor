@@ -159,6 +159,41 @@ async function takeStageEntrySnapshot(worktree: string, instanceId: string): Pro
 
 export { takeStageEntrySnapshot }
 
+/**
+ * Enter a stage: validate the target, take a fresh entry snapshot,
+ * refresh stageEnteredAt, and advance the cycle on starts_cycle
+ * stages (the initial stage always starts a cycle). Moved here from
+ * transitions.ts in increment 8: it is an instance-state primitive,
+ * and locks.ts needs it for the sanctioned reopen without an
+ * import cycle. transitions.ts re-exports it for existing callers.
+ */
+export async function enterStage(input: {
+  worktree: string
+  instanceId: string
+  stage: string
+  definition: Record<string, any>
+}): Promise<Record<string, any>> {
+  const record = await readInstance({ worktree: input.worktree, instanceId: input.instanceId })
+  if (record.status !== "active") {
+    throw new Error(`Cannot enter stage '${input.stage}': instance ${input.instanceId} has already ended`)
+  }
+  const stages = (input.definition.stages ?? {}) as Record<string, any>
+  if (typeof stages[input.stage] !== "object") {
+    throw new Error(`Unknown stage '${input.stage}': not defined in the workflow`)
+  }
+  const ref = await takeStageEntrySnapshot(input.worktree, input.instanceId)
+  const startsCycle = stages[input.stage].starts_cycle === true || input.stage === input.definition.initial
+  const updated = {
+    ...record,
+    stage: input.stage,
+    stageEnteredAt: utcNow(),
+    stageEntrySnapshot: ref,
+    cycle: startsCycle ? (record.cycle as number) + 1 : record.cycle,
+  }
+  await writeJsonAtomic(input.worktree, join("instances", input.instanceId, "instance.json"), updated)
+  return updated
+}
+
 export async function startInstance(input: {
   worktree: string
   resolved: ResolvedDefinition
