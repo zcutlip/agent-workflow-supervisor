@@ -24,7 +24,7 @@
 - Amendments carry original wording, new wording, and reason, with a fresh run before implementation resumes.
 
 ## Environment gotchas (each paid for in gate rounds)
-- `git commit` needs `-c commit.gpgsign=false` here: global config demands 1Password SSH signing with an unreachable socket, so plain commits fail and HEAD stays unborn.
+- Commit signing is mandatory. If `git commit` fails with the 1Password/SSH socket error, that is a hard failure: stop and report it to the user, who must restart 1Password and restore the socket — never bypass it with `-c commit.gpgsign=false` or `--no-gpg-sign`.
 - `Bun.file(dir).exists()` is false for directories on this runtime — assert directories via stat/isDirectory.
 - `echo` is denied in shell; keep commands single-purpose. No ad-hoc `bun -e` probes (denied) — verify through the suite instead.
 - A multi-line edit whose first line starts with indentation can fail spuriously; prefer unique single-line anchors, and re-read rather than trusting an EPERM/denial (writes sometimes apply anyway).
