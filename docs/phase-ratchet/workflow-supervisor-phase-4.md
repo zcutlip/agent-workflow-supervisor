@@ -541,21 +541,44 @@ Live-found defects, fixed during the pass (hot-loaded, suite green
    effort on an already-failed gate — and the denial cited the
    review, not the actual blocker). Fixed as A32: a deterministic
    fail below enforce parks for the user's informed grant (pending
-   record carries the failing rule ids), and reviewer effort only
-   fires on a deferred outcome. Enforce still denies. This is the
+   record carries the failing rule ids), and reviewer effort never
+   fires on an already-failed gate; it does fire on a clean
+   approval-declared edge, whose review verdicts ride the pending
+   record (A33), so an informed approval is made with every result
+   in hand. Enforce still denies. This is the
    settled informed-advisory split made real, and it exercises
    increment 7's parked grant path live.
+8. Badge/gate desync (live: a just-granted stage sat beside a stale
+   turn-review concern). Fixed: the badge carries a `gate` field —
+   the newest transition outcome read from the instance's transition
+   records — rendered as `gate:<outcome>` right after the stage, so
+   the decision-relevant fact is always the last gate judgment. The
+   review line stays the per-turn channel, and the field is display
+   only, never authority. Also fixed in this round: TUI command
+   refusals now toast on failure instead of dying in invisible debug.
 
-Open items, planned (not built):
-- **Badge/gate sync**: transition outcomes never publish to the
-   badge — after any transition the footer shows the last *turn*
-   review verdict, which reads as contradictory next to a
-   just-granted stage (observed live: `green review:concerns` right
-   after a passed transition). Fix: transition outcomes update the
-   badge (a `gate:` field or replacing the review line once a
-   transition exists), so the gate-relevant line always reflects
-   the last gate judgment.
-- TUI silent failure: an RPC rejection writes only to invisible
-  debug; it should toast like a refusal does.
-- TEMP trace instrumentation (committed with the A29-A31 round)
-  comes out in the cleanup commit once the loop is proven.
+9. A33 (gate finding on the closing round): A32's pending early
+   return also caught clean approval-declared edges below enforce
+   (the evaluator returns pending for `fails || declaresApproval`),
+   skipping their review before the grant — contrary to §6/§10.
+   Fixed: the park requires an actual deterministic failure
+   (`failing.length > 0`); a clean approval edge falls through to
+   the review block, and the review verdicts ride the pending
+   record (`reviewResults`). New pinned case on a combined
+   review+approval edge (below enforce), wiring.test.ts 46 tests,
+   re-locked under A33 (4960f4cd…).
+
+Cleanup round (same day): the committed TEMP traces (workflowStart
+step traces, badge traces, the entry incident) are removed; the
+A29-A31 instrumentation no longer runs. Suite 392/392 throughout.
+
+Closing gate (2026-12-03): CONCERNS (A32/approval-edge, a real
+§6 violation) → CONCERNS (the wording fix inverted the rule) →
+SUPPORTS_TRANSITION, no findings → increment-11-gate.md.
+`wiring.test.ts` re-locked at A33
+(4960f4cddd9a5998a80ef4bdacca8934581b0e2e678aab6bebae7cef90897050,
+46 tests). Two limits stated as unproven-live: the lock/fence
+denial (rides filament's next cycle) and the footer `gate:` render
+(awaits a TUI restart).
+
+Open items: none.
