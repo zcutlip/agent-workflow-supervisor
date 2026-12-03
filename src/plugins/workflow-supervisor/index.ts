@@ -937,6 +937,10 @@ export default Plugin.define({
               checkpointID: result.checkpointID,
             },
           })
+          // Delivery accepted: acknowledge so a reload never re-arms it.
+          await new SteeringLog(directory)
+            .acknowledge({ sessionID, checkpointID: result.checkpointID })
+            .catch(() => {})
           if (plan.resume) {
             void new IncidentLog(directory)
               .record({ kind: "findings_wake", sessionID, detail: result.checkpointID })
@@ -953,7 +957,7 @@ export default Plugin.define({
               checkpointID: result.checkpointID,
             })
             void new IncidentLog(directory)
-              .record({ kind: "findings_held_wake", sessionID, detail: result.checkpointID })
+              .record({ kind: "findings_held_wake", sessionID, detail: `${result.checkpointID} active=[${[...activeSessions].join(",")}]` })
               .catch(() => {})
           }
         } else if (decision.action === "escalate") {
@@ -1018,6 +1022,76 @@ export default Plugin.define({
       pendingRuns.set(sessionID, { directory, timer, paused: false })
     }
 
+    // A16 follow-up (live, 2026-12-03): a held wake released only on
+    // the NEXT execution-terminal event, so a hold taken when a
+    // sibling was briefly active could sit forever because nobody
+    // prompted the folder again — the tree was quiet while the plugin
+    // never re-checked. The check now also runs on a timer (quiet
+    // folders release within a minute; the event path stays as the
+    // fast path).
+    const releaseHeldWakes = async (): Promise<void> => {
+      for (const folder of heldWakes.folders()) {
+        if (siblingActiveIn(folder, "")) continue
+        for (const heldID of heldWakes.release(folder)) {
+          const pending = heldWakeTexts.get(heldID)
+          heldWakeTexts.delete(heldID)
+          if (pending === undefined) continue
+          await ctx.session
+            .synthetic({
+              sessionID: heldID,
+              text: wakeMessage(pending.text),
+              delivery: "queue",
+              resume: true,
+              metadata: { workflowSupervisor: true, checkpointID: pending.checkpointID },
+            })
+            .then(async () => {
+              await new SteeringLog(pending.directory)
+                .acknowledge({ sessionID: heldID, checkpointID: pending.checkpointID })
+                .catch(() => {})
+              return new IncidentLog(pending.directory).record({
+                kind: "findings_wake",
+                sessionID: heldID,
+                detail: `${pending.checkpointID} held-release`,
+              })
+            })
+            .catch(() => {})
+          waitingFindings.delete(heldID)
+        }
+      }
+    }
+    const heldWakeTimer = setInterval(() => {
+      void releaseHeldWakes()
+    }, 60_000)
+
+    // A16 follow-up — reload tolerance. Delivery coordination is
+    // in-memory, so any plugin reload (this plugin's files, a config
+    // change, a restart) drops a held or unsent wake while the
+    // steering log keeps the finding. On the first event seen for a
+    // worktree, re-arm the newest unacknowledged delivery per session
+    // (currency window: 12h — older findings are history, and the
+    // standing context reassertion still carries their text).
+    const rearmedDirs = new Set<string>()
+    const rearmDeliveries = async (directory: string): Promise<void> => {
+      const undelivered = await new SteeringLog(directory).listUndelivered().catch(() => [])
+      let armed = 0
+      for (const entry of undelivered) {
+        waitingFindings.add(entry.sessionID)
+        heldWakes.hold(entry.sessionID, directory)
+        heldWakeTexts.set(entry.sessionID, {
+          text: entry.text,
+          directory,
+          checkpointID: entry.checkpointID,
+        })
+        armed += 1
+        await new IncidentLog(directory)
+          .record({ kind: "findings_rearmed", sessionID: entry.sessionID, detail: entry.checkpointID })
+          .catch(() => {})
+      }
+      // Immediately attempt delivery: if the folder is quiet the wake
+      // fires now; otherwise the hold releases when it quiets.
+      if (armed > 0) await releaseHeldWakes()
+    }
+
     const controller = new AbortController()
     void (async () => {
       for await (const event of ctx.event.subscribe({
@@ -1027,6 +1101,10 @@ export default Plugin.define({
         const sessionID = (event as any).data?.sessionID
         if (typeof sessionID !== "string") continue
         const directory = (event as any).location?.directory ?? ctx.location.directory
+        if (!rearmedDirs.has(directory)) {
+          rearmedDirs.add(directory)
+          void rearmDeliveries(directory)
+        }
         const observer = observerFor(directory)
         const type = (event as any).type as string
 
@@ -1096,31 +1174,9 @@ export default Plugin.define({
           }
           // A16 — a quiet folder releases held wakes: the findings reach
           // their builder only when no other session is editing the tree.
-          for (const folder of heldWakes.folders()) {
-            if (siblingActiveIn(folder, "")) continue
-            for (const heldID of heldWakes.release(folder)) {
-              const pending = heldWakeTexts.get(heldID)
-              heldWakeTexts.delete(heldID)
-              if (pending === undefined) continue
-              void ctx.session
-                .synthetic({
-                  sessionID: heldID,
-                  text: wakeMessage(pending.text),
-                  delivery: "queue",
-                  resume: true,
-                  metadata: { workflowSupervisor: true, checkpointID: pending.checkpointID },
-                })
-                .then(() =>
-                  new IncidentLog(pending.directory).record({
-                    kind: "findings_wake",
-                    sessionID: heldID,
-                    detail: `${pending.checkpointID} held-release`,
-                  }),
-                )
-                .catch(() => {})
-              waitingFindings.delete(heldID)
-            }
-          }
+          // (The timer above re-runs the same check every minute so a
+          // hold cannot outlive the quiet it was waiting for.)
+          await releaseHeldWakes()
         }
 
         if (type === "session.execution.succeeded") {
@@ -1216,6 +1272,7 @@ export default Plugin.define({
       void contextHook.dispose()
       void promptHook.dispose()
       void (permissionHook as any)?.dispose?.()
+      clearInterval(heldWakeTimer)
       controller.abort()
       for (const pending of pendingRuns.values()) clearTimeout(pending.timer)
       pendingRuns.clear()

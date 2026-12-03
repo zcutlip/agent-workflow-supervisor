@@ -47,6 +47,59 @@ export class SteeringLog {
     }
     return sessionID === undefined ? entries : entries.filter((entry) => entry.sessionID === sessionID)
   }
+
+  // A16 follow-up — delivery acknowledgments and reload-tolerant re-arm.
+  // The steering log alone cannot say whether a message was *sent* (the
+  // record is written before the synthetic call, and a send can fail);
+  // without that, a reload loses the in-memory delivery queue and the
+  // finding never wakes anyone. Acks are a separate file so every
+  // existing reader keeps its shape.
+  private get ackFile(): string {
+    return join(dirname(this.file), "steering-acks.jsonl")
+  }
+
+  /** Record that the delivery for this checkpoint was accepted by the host. */
+  async acknowledge(input: { sessionID: string; checkpointID: string }): Promise<void> {
+    await mkdir(dirname(this.ackFile), { recursive: true })
+    await appendFile(this.ackFile, `${JSON.stringify({ ...input, time: Date.now() })}\n`)
+  }
+
+  /**
+   * The newest steering entry per session that has no delivery ack and
+   * is newer than the currency window. Older entries are treated as
+   * historical: re-waking a builder about a days-old finding is noise,
+   * and the standing context reassertion still carries its content.
+   */
+  async listUndelivered(options: { sessionID?: string; nowMs?: number; windowMs?: number } = {}): Promise<SteeringDelivery[]> {
+    const nowMs = options.nowMs ?? Date.now()
+    const windowMs = options.windowMs ?? 12 * 60 * 60 * 1000
+    let ackRaw: string
+    try {
+      ackRaw = await readFile(this.ackFile, "utf8")
+    } catch {
+      ackRaw = ""
+    }
+    const acked = new Set<string>()
+    for (const line of ackRaw.split("\n")) {
+      if (line.trim() === "") continue
+      try {
+        const ack = JSON.parse(line) as { sessionID?: unknown; checkpointID?: unknown }
+        if (typeof ack.sessionID === "string" && typeof ack.checkpointID === "string") {
+          acked.add(`${ack.sessionID}\0${ack.checkpointID}`)
+        }
+      } catch {
+        // Malformed ack lines are ignored; at worst an entry re-arms once.
+      }
+    }
+    const latest = new Map<string, SteeringDelivery>()
+    for (const entry of await this.list(options.sessionID)) {
+      if (typeof entry.time !== "number" || nowMs - entry.time > windowMs) continue
+      if (acked.has(`${entry.sessionID}\0${entry.checkpointID}`)) continue
+      const previous = latest.get(entry.sessionID)
+      if (previous === undefined || entry.time >= previous.time) latest.set(entry.sessionID, entry)
+    }
+    return [...latest.values()]
+  }
 }
 
 export interface CheckpointSummary {

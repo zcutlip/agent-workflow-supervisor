@@ -8,6 +8,32 @@ afterEach(async () => {
   await cleanupTemporaryDirectories()
 })
 
+describe("steering log delivery acks (A16 follow-up)", () => {
+  test("an unacknowledged delivery re-arms; an acknowledged one never does", async () => {
+    const { SteeringLog } = await import("./supervision.ts")
+    const worktree = await temporaryDirectory()
+    const log = new SteeringLog(worktree)
+    const now = 1_800_000_000_000
+    await log.record({ sessionID: "ses_a", checkpointID: "cp-1", text: "finding one", attempts: 1, time: now - 1000 })
+    await log.record({ sessionID: "ses_b", checkpointID: "cp-2", text: "finding two", attempts: 1, time: now - 2000 })
+    await log.acknowledge({ sessionID: "ses_a", checkpointID: "cp-1" })
+    const undelivered = await log.listUndelivered({ nowMs: now })
+    expect(undelivered.map((entry) => entry.checkpointID)).toEqual(["cp-2"])
+  })
+
+  test("the newest unacked entry per session wins; entries older than the window are history", async () => {
+    const { SteeringLog } = await import("./supervision.ts")
+    const worktree = await temporaryDirectory()
+    const log = new SteeringLog(worktree)
+    const now = 1_800_000_000_000
+    await log.record({ sessionID: "ses_a", checkpointID: "cp-old", text: "older", attempts: 1, time: now - 3000 })
+    await log.record({ sessionID: "ses_a", checkpointID: "cp-new", text: "newer", attempts: 2, time: now - 1000 })
+    await log.record({ sessionID: "ses_c", checkpointID: "cp-stale", text: "stale", attempts: 1, time: now - 13 * 60 * 60 * 1000 })
+    const undelivered = await log.listUndelivered({ nowMs: now })
+    expect(undelivered.map((entry) => entry.checkpointID)).toEqual(["cp-new"])
+  })
+})
+
 const findingsReport = `Mode: checkpoint
 
 Verdict: CONCERNS
