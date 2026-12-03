@@ -186,6 +186,30 @@ export async function requestTransition(input: {
     return { advanced: false, outcome: evaluation.outcome, requestId, from, to: input.to }
   }
   const rules = rulesForEdge(input.definition, edge)
+  // A32 — deterministic fail below enforce (evaluation outcome
+  // "pending"): park for the user's informed grant instead of
+  // denying with no override path. The failing checks ride the
+  // pending record, so the grant is made with the results in hand —
+  // the settled informed-advisory split (denial machinery stays
+  // enforce-only; below enforce the user decides). Reviewer effort
+  // never fires on an already-failed gate.
+  if (evaluation.outcome === "pending") {
+    const failing = evaluation.checks.filter((check) => check.result === "fail").map((check) => check.id)
+    await ensureStateRoot(input.worktree)
+    const { readWriteEvents } = await import("./writes.ts")
+    const logEvents = await readWriteEvents({ worktree: input.worktree, instanceId: input.instanceId })
+    await writeJsonAtomic(input.worktree, join("instances", input.instanceId, "pending.json"), {
+      edge,
+      requestId,
+      treeFingerprint: await treeFingerprint(input.worktree),
+      logSeq: logEvents.length,
+      definitionSha: hashJson(input.definition),
+      policySha: hashJson(input.policy),
+      evaluatedAt: new Date().toISOString(),
+      results: failing,
+    })
+    return { advanced: false, outcome: "pending", awaitingApproval: true, requestId, from, to: input.to }
+  }
   // Review rules: run through the injected runner once deterministic
   // checks passed (denied above means never reached — reviewer
   // effort never fires on an already-denied transition).
