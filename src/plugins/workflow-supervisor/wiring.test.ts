@@ -657,7 +657,7 @@ describe("hook decision", () => {
     expect(await isPathWritable({ worktree, instanceId, policy, definition: resolved.definition, path: "src/a.ts" })).toEqual({ writable: true })
   })
 
-  test("a write outside the stage scope denies naming the scope", async () => {
+  test("a write outside the stage scope denies naming the scope (enforce)", async () => {
     const { isPathWritable } = await import("./wiring.ts")
     const worktree = await gitWorktree()
     // tdd red scope writes tests+docs only: an impl write is out of scope.
@@ -665,10 +665,26 @@ describe("hook decision", () => {
     const { startInstance } = await import("./instances.ts")
     const resolved = await resolveDefinition({ name: "tdd", worktree, mode: "enforce" })
     const { instanceId } = await startInstance({ worktree, resolved, policySha256: "p", contractPath: null })
-    const policy = policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"], config: ["*.toml"] })
+    // A29: scope denial is an enforce-only tooth. The policy carries the mode.
+    const policy = { ...policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"], config: ["*.toml"] }), effectiveMode: "enforce" }
     const verdict = await isPathWritable({ worktree, instanceId, policy, definition: resolved.definition, path: "src/a.ts" })
     expect(verdict.writable).toBe(false)
     expect(verdict.reason).toMatch(/scope/i)
+  })
+
+  test("a scope violation below enforce is allowed by the fence (A29)", async () => {
+    const { isPathWritable } = await import("./wiring.ts")
+    const worktree = await gitWorktree()
+    const { resolveDefinition } = await import("./definition.ts")
+    const { startInstance } = await import("./instances.ts")
+    const resolved = await resolveDefinition({ name: "tdd", worktree, mode: "steer" })
+    const { instanceId } = await startInstance({ worktree, resolved, policySha256: "p", contractPath: null })
+    // Steer/advisory: the informed machinery reports scope violations
+    // (incident + envelope + steering); the fence never blocks below
+    // enforce — denial machinery stays enforce-only, permissive first.
+    const policy = { ...policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"], config: ["*.toml"] }), effectiveMode: "steer" }
+    const verdict = await isPathWritable({ worktree, instanceId, policy, definition: resolved.definition, path: "src/a.ts" })
+    expect(verdict.writable).toBe(true)
   })
 })
 

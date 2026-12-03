@@ -7,13 +7,13 @@
 // done-criterion — not pinned here. Locked suite: wiring.test.ts
 // (A26). Internal-only.
 
-import { readFile, stat } from "node:fs/promises"
+import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { classifyShellCommand } from "./classify.ts"
 import { readInstance, readCurrent } from "./instances.ts"
 import { statePath, sha256Hex, canonicalize, appendLedgerEntry, ensureStateRoot, writeJsonAtomic } from "./state.ts"
-import { evaluateTransition, evaluateStageScope, pathRoles } from "./transitions.ts"
-import { isGrantSatisfied, recordGrant, listGrants, USER_GRANT_SOURCE } from "./grants.ts"
+import { evaluateTransition, pathRoles } from "./transitions.ts"
+import { isGrantSatisfied, recordGrant, USER_GRANT_SOURCE } from "./grants.ts"
 import { activeLocks, isLocked } from "./locks.ts"
 import type { EpisodeState } from "./routing.ts"
 
@@ -240,7 +240,7 @@ export async function requestTransition(input: {
     return { advanced: false, outcome: evaluation.outcome, awaitingApproval: true, requestId, from, to: input.to }
   }
   }
-  await advanceStage({ worktree: input.worktree, instanceId: input.instanceId, to: input.to, definition: input.definition, sessionID: input.sessionID, episodes: input.episodes, requestId, from })
+  await advanceStage({ worktree: input.worktree, instanceId: input.instanceId, to: input.to, definition: input.definition, sessionID: input.sessionID, episodes: input.episodes, requestId, from, policy: input.policy })
   return { advanced: true, outcome: "granted", requestId, from, to: input.to }
 }
 
@@ -263,9 +263,40 @@ async function advanceStage(input: {
   episodes: EpisodeState
   requestId: string
   from: string
+  policy: { paths?: Record<string, string[]>; commands?: Record<string, string>; contract?: string }
 }): Promise<void> {
   const { enterStage } = await import("./instances.ts")
   await enterStage({ worktree: input.worktree, instanceId: input.instanceId, stage: input.to, definition: input.definition })
+  // The transition's declared lock lifecycle rides the advance: locks
+  // whose `at` edge is this transition are taken now (manifest of
+  // per-file hashes); locks whose `release` edge is this transition
+  // are released. Wired live during the filament pass — the tdd tests
+  // lock at red -> green had never been taken, so green ran unfenced.
+  const locks = Array.isArray((input.definition as any).locks) ? (input.definition as any).locks : []
+  const { takeLock, releaseLock, activeLocks } = await import("./locks.ts")
+  for (const lock of locks) {
+    if (lock?.at === `${input.from} -> ${input.to}` && Array.isArray(lock.roles)) {
+      await takeLock({ worktree: input.worktree, instanceId: input.instanceId, roles: lock.roles, policy: input.policy, at: `${input.from} -> ${input.to}` })
+    }
+    if (lock?.release === `${input.from} -> ${input.to}`) {
+      // Release the active lock whose manifest matches this
+      // declaration's `at` edge (the lockId derives from at+roles,
+      // so match by the manifest instead of re-deriving the slug).
+      const active = await activeLocks({ worktree: input.worktree, instanceId: input.instanceId }).catch(() => [] as Array<{ lockId: string }>)
+      for (const entry of active) {
+        try {
+          const manifest = JSON.parse(
+            await readFile(statePath(input.worktree, "instances", input.instanceId, "locks", `${entry.lockId}.json`), "utf8"),
+          ) as { at?: string }
+          if (manifest.at === lock.at) {
+            await releaseLock({ worktree: input.worktree, instanceId: input.instanceId, lockId: entry.lockId })
+          }
+        } catch {
+          // Unreadable manifest: leave the lock in place (fail closed).
+        }
+      }
+    }
+  }
   input.episodes.setDelegate(input.sessionID)
   await appendLedgerEntry(input.worktree, { kind: "stage-advanced", instanceId: input.instanceId, from: input.from, to: input.to, requestId: input.requestId })
 }
@@ -318,7 +349,7 @@ export async function grantTransition(input: {
   }
   const grant = await recordGrant({ worktree: input.worktree, instanceId: input.instanceId, from: input.from, to: input.to, source: input.source })
   void grant
-  await advanceStage({ worktree: input.worktree, instanceId: input.instanceId, to: input.to, definition: input.definition, sessionID: input.sessionID, episodes: input.episodes, requestId: pending.requestId, from: input.from })
+  await advanceStage({ worktree: input.worktree, instanceId: input.instanceId, to: input.to, definition: input.definition, sessionID: input.sessionID, episodes: input.episodes, requestId: pending.requestId, from: input.from, policy: input.policy })
   const { rm } = await import("node:fs/promises")
   await rm(statePath(input.worktree, "instances", input.instanceId, "pending.json"))
   return { advanced: true, requestId: pending.requestId }
@@ -342,14 +373,21 @@ function hashJson(value: unknown): string {
 export async function isPathWritable(input: {
   worktree: string
   instanceId: string
-  policy: { paths?: Record<string, string[]>; contract?: string }
+  policy: { paths?: Record<string, string[]>; contract?: string; effectiveMode?: string }
   definition: Record<string, any>
   path: string
 }): Promise<{ writable: boolean; reason?: string }> {
   const active = await activeLocks({ worktree: input.worktree, instanceId: input.instanceId })
   const locked = await lockedRoles(input.worktree, input.instanceId, active.map((entry) => entry.lockId))
   const denied = isLocked({ policy: input.policy, locks: locked, path: input.path })
+  // Locks are integrity, not scope policy: a locked file edited is
+  // wrong in every mode (A29 — the lock's whole purpose).
   if (denied.denied) return { writable: false, reason: `locked:${denied.lockId}` }
+  // A29 — scope denial is an enforce-only tooth. Below enforce the
+  // informed machinery reports scope violations (incident + envelope
+  // + steering); the fence never blocks. Permissive first: even
+  // enforce rolls out journal-only before its teeth turn on.
+  if (input.policy.effectiveMode !== "enforce") return { writable: true }
   const record = await readInstance({ worktree: input.worktree, instanceId: input.instanceId })
   const scopeEntry = (input.definition.scope as Record<string, any> | undefined)?.[record.stage as string]
   if (scopeEntry === undefined) return { writable: true }
