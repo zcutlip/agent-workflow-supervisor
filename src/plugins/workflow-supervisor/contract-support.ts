@@ -38,7 +38,8 @@ export function resolution(root: string, overrides: Record<string, any> = {}): R
     worktree: root,
     mainRepository: root,
     requestedMode,
-    effectiveMode: requestedMode === "steer" ? "steer" : "advisory",
+    // A30: the harness mirrors the real resolver — modes pass through.
+    effectiveMode: requestedMode,
     policy: {
       enabled: true,
       mode: requestedMode,

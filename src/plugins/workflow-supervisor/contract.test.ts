@@ -207,8 +207,11 @@ describe("Phase 2 policy and activation", () => {
 // Contract test 15 lives in permission-probe.ts: it uses the documented
 // session.permission.create evaluation API rather than inspecting rule strings.
 
-  test("16. steer records steering effective behavior and enforce remains advisory", async () => {
-    const effectiveModes = { steer: "steer", enforce: "advisory" } as const
+  test("16. steer records steering effective behavior and enforce resolves to enforce (A30)", async () => {
+    // A30 (2026-12-02): Phase 4 activation — enforce no longer
+    // downgrades to advisory (the Phase 3 relic at policy resolution).
+    // Original expectation: { steer: "steer", enforce: "advisory" }.
+    const effectiveModes = { steer: "steer", enforce: "enforce" } as const
     for (const [mode, effectiveMode] of Object.entries(effectiveModes)) {
       const harness = await observerHarness({ resolution: resolution("/project/A", { requestedMode: mode }) })
       expect((await harness.observer.handleExecutionSucceeded("ses_observed")).status).toBe("completed")

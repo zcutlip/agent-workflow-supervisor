@@ -29,7 +29,9 @@ export interface WorkflowEvidence {
   contractPath: string
   contractContent: string
   requestedMode: string
-  effectiveMode: "advisory" | "steer"
+  // A30: enforce resolves to enforce; the evidence layer mirrors the
+  // widened resolution union.
+  effectiveMode: "advisory" | "steer" | "enforce"
   provenance: Record<string, any>
 }
 
@@ -185,7 +187,7 @@ export function buildAutomaticEvidence(input: {
     contractPath: input.policy.contractPath,
     contractContent: input.policy.contractContent,
     requestedMode: input.policy.requestedMode,
-    effectiveMode: (input.policy.effectiveMode ?? "advisory") as "advisory" | "steer",
+    effectiveMode: (input.policy.effectiveMode ?? "advisory") as "advisory" | "steer" | "enforce",
     provenance: steeringLogComplete
       ? input.provenance
       : { ...input.provenance, steeringLog: "unavailable" },
@@ -227,7 +229,7 @@ export function buildExplicitEvidence(input: {
     contractPath: input.policy.contractPath,
     contractContent: input.policy.contractContent,
     requestedMode: input.policy.requestedMode,
-    effectiveMode: (input.policy.effectiveMode ?? "advisory") as "advisory" | "steer",
+    effectiveMode: (input.policy.effectiveMode ?? "advisory") as "advisory" | "steer" | "enforce",
     provenance: {
       ...input.provenance,
       phase: input.input?.phase,

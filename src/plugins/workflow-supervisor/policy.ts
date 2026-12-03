@@ -35,7 +35,9 @@ export interface ResolvedWorkflowPolicy {
   worktree: string
   mainRepository: string
   requestedMode: Exclude<WorkflowMode, "off">
-  effectiveMode: "advisory" | "steer"
+  // A30: enforce resolves to enforce (Phase 4 activation). The Phase 3
+  // downgrade relic ("enforce remains advisory until Phase 4") is gone.
+  effectiveMode: "advisory" | "steer" | "enforce"
   policy: WorkflowPolicy
   contractPath: string
   contractContent: string
@@ -356,7 +358,9 @@ export async function resolveWorkflowPolicy(
     worktree: repository.worktree,
     mainRepository: repository.mainRepository,
     requestedMode: policy.mode as Exclude<WorkflowMode, "off">,
-    effectiveMode: policy.mode === "steer" ? "steer" : "advisory",
+    // A30 — the mode passes through as resolved: steer steers, enforce
+    // enforces, advisory advises. No silent downgrade.
+    effectiveMode: policy.mode as Exclude<WorkflowMode, "off">,
     policy,
     contractPath,
     contractContent,
