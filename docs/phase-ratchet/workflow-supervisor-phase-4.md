@@ -496,3 +496,56 @@ Suites `src/plugins/workflow-supervisor/locks.test.ts` + amended A11 locks tests
 Suites `src/plugins/workflow-supervisor/writes.test.ts` + `classify.test.ts` + `chronology.test.ts` + amended A11 (A20)
 - Gates: RED two rounds (CONCERNS fixtures/at/count/blind-spot → SUPPORTS) → increment-9-red-gate.md. Amendment one round (SUPPORTS) → increment-9-amendment-gate.md. Implementation one round (SUPPORTS, two wording minors closed without re-gate) → increment-9-implementation-gate.md.
 - Built: `writes.ts` + `classify.ts` + `chronology.ts` + the transitions.ts `written_before` branch + cycle markers + `acquireMutex` export. Green 332/332, 1160 assertions, no locked file touched beyond the A20/A22 suites.
+
+### Increment 11 — End-to-end live pass (in progress)
+
+First live run in filament, 2026-12-02. Proven so far: `/ws-start`
+minted the instance with a complete pin and non-null contract hash
+(the start lever is user-only, refused while active); the badge
+shows the stage and persists across restarts; the red→green gate
+ran the full loop — the plugin executed the pinned `bun test`
+itself and captured 47 KB of first-hand output (224 pass / 41 fail,
+all `not implemented`), the reviewer judged the rubric (ledger
+`review-judged: pass`), and the transition advanced on its own
+(`stage-advanced red→green`, new entry snapshot). This is the
+first gate in the project's life to judge a suite run it produced
+itself rather than a claim.
+
+Live-found defects, fixed during the pass (hot-loaded, suite green
+391/391 after each):
+1. `resolvePlaybook` read `policy.playbook` off the resolved object
+   (nested at `policy.policy`) — returned null for every live
+   caller; the whole playbook layer was dead live while the probe
+   (raw shape) passed.
+2. `workflow.transition` and the grant handler passed the resolved
+   policy where the raw shape is read — `changed`/`run`/scope rules
+   saw commands/paths as unbound/unassigned.
+3. The write fence and informed scope read the same wrong shape
+   (fence now gets raw + `effectiveMode` merged).
+4. Write capture read event fields this host never delivers
+   (`data.tool`/`data.path`); rebuilt on the proven shapes —
+   `session.step.ended data.files` (writes) and
+   `session.tool.called data.input.command` (shells).
+5. `startInstance` received the slim playbook result, so
+   `recordPins` wrote `workflow: {name}` only and the strict reader
+   rejected the record (badge blind, flow unreadable) — now the
+   full resolveDefinition result flows through.
+6. The advance path never took or released the transition's
+   declared locks (tdd's tests lock at red→green was never
+   minted) — wired into `advanceStage`; this cycle's lock moment
+   had passed pre-fix, so the fence-denial proof rides the next
+   cycle.
+
+Open items, planned (not built):
+- **Badge/gate sync**: transition outcomes never publish to the
+  badge — after any transition the footer shows the last *turn*
+  review verdict, which reads as contradictory next to a
+  just-granted stage (observed live: `green review:concerns` right
+  after a passed transition). Fix: transition outcomes update the
+  badge (a `gate:` field or replacing the review line once a
+  transition exists), so the gate-relevant line always reflects
+  the last gate judgment.
+- TUI silent failure: an RPC rejection writes only to invisible
+  debug; it should toast like a refusal does.
+- TEMP trace instrumentation (committed with the A29-A31 round)
+  comes out in the cleanup commit once the loop is proven.
