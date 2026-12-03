@@ -213,6 +213,31 @@ export const WorkflowSupervisorRpc = Rpc.define({
         additionalProperties: false,
       },
     },
+    workflowStart: {
+      // Increment 11 (A31) — the user-only instance start (§14
+      // lifecycle): instances begin only here; the builder can never
+      // mint one. Refused while an instance is active; ended
+      // instances stay on disk for audit.
+      input: {
+        type: "object",
+        properties: {
+          sessionID: { type: "string" },
+        },
+        required: ["sessionID"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: {
+          sessionID: { type: "string" },
+          started: { type: "boolean" },
+          instanceId: { type: ["string", "null"] },
+          reason: { type: ["string", "null"] },
+        },
+        required: ["sessionID", "started", "instanceId", "reason"],
+        additionalProperties: false,
+      },
+    },
   },
   events: {
     configurationError: {

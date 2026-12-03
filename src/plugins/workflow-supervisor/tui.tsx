@@ -375,6 +375,31 @@ export default Plugin.define({
           },
         },
         {
+          id: "local.workflow-supervisor.start",
+          title: "Start the workflow instance for this project (user start)",
+          group: "Workflow",
+          palette: true,
+          slash: { name: "ws-start" },
+          run: () => {
+            const sessionID = context.ui.router.current()?.sessionID
+            if (!sessionID) return
+            // Increment 11 (A31) — the user-only instance start:
+            // pins the playbook and policy, records the adoption
+            // baseline, begins cycle 1. Refused while an instance is
+            // active; the builder can never mint one.
+            void rpc
+              .workflowStart({ sessionID })
+              .then((result: any) => {
+                debug(`start ${sessionID}: started=${result?.started} ${result?.reason ?? ""}`)
+                if (result?.started === false && result?.reason) {
+                  void context.ui.toast({ title: "Start refused", message: result.reason })
+                }
+                void refreshBadge(sessionID)
+              })
+              .catch((error) => debug(`start ${sessionID} failed: ${String(error)}`))
+          },
+        },
+        {
           id: "local.workflow-supervisor.transition",
           title: "Approve the pending workflow transition (user grant)",
           group: "Workflow",

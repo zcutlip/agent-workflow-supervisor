@@ -251,7 +251,10 @@ export default Plugin.define({
             worktree: directory,
             instanceId: current.instanceId,
             definition: playbook.definition,
-            policy,
+            // Raw policy shape (see the transition tool's correction #3):
+            // grant-staleness hashes the policy identity — hashing the
+            // resolved object (session fields included) would never match.
+            policy: policy.policy,
             from,
             to,
             sessionID,
@@ -262,6 +265,80 @@ export default Plugin.define({
           return { sessionID, advanced: result.advanced, requestId: result.requestId, reason: null }
         } catch (error: any) {
           return { sessionID, advanced: false, requestId: null, reason: String(error?.message ?? error) }
+        }
+      },
+      workflowStart: async (input: any) => {
+        // TEMP trace A31-debug: handler reachability. Remove after live pass.
+        const { appendFile, mkdir } = await import("node:fs/promises")
+        const tracePath = join(ctx.location.directory, ".opencode", "workflow-state", "rpc-trace.jsonl")
+        await mkdir(join(ctx.location.directory, ".opencode", "workflow-state"), { recursive: true }).catch(() => {})
+        await appendFile(tracePath, JSON.stringify({ step: "entry", sessionID: input?.sessionID }) + "\n").catch(() => {})
+        const sessionID = typeof input?.sessionID === "string" ? input.sessionID : ""
+        let directory = ctx.location.directory
+        try {
+          const session = await ctx.session.get({ sessionID })
+          directory = session.location?.directory ?? directory
+        } catch {
+          // Keep directory as the location default; the incident below names it.
+        }
+        // Instrumented: the live pass showed silent no-ops, so every
+        // step of the start path lands in the incidents log — positive
+        // evidence the handler ran, and the exact refusal point if not.
+        await new IncidentLog(directory)
+          .record({ kind: "instance_start_requested", sessionID, detail: `dir=${directory}` })
+          .catch(() => {})
+        if (sessionID === "") {
+          return { sessionID, started: false, instanceId: null, reason: "no session" }
+        }
+        // TEMP trace A31-debug: each step of the start path. Remove after live pass.
+        const trace = async (step: string, extra: Record<string, unknown> = {}) => {
+          await appendFile(tracePath, JSON.stringify({ step, ...extra }) + "\n").catch(() => {})
+        }
+        let policy: any
+        try {
+          policy = await resolveForSession(sessionID)
+          await trace("policy", { playbook: policy?.policy?.playbook ?? null, mode: policy?.effectiveMode ?? null })
+        } catch (error: any) {
+          await trace("policy:threw", { error: String(error?.message ?? error) })
+          return { sessionID, started: false, instanceId: null, reason: String(error?.message ?? error) }
+        }
+        let playbook: any
+        try {
+          playbook = await resolvePlaybook(directory, policy)
+          await trace("playbook", { status: playbook === null ? "null" : playbook.status })
+        } catch (error: any) {
+          await trace("playbook:threw", { error: String(error?.message ?? error) })
+          return { sessionID, started: false, instanceId: null, reason: String(error?.message ?? error) }
+        }
+        if (playbook === null) return { sessionID, started: false, instanceId: null, reason: "no playbook configured" }
+        // A31 — the user start lever: pins the definition and policy,
+        // records the adoption baseline, enters initial, begins
+        // cycle 1. Refused while active (startInstance enforces);
+        // ended instances stay on disk, restart happens only here.
+        // Correction round (gate finding 1): hashJson encodes the
+        // canonical JSON to bytes — sha256Hex takes Uint8Array, not an
+        // object. Correction round (gate finding 2): the contract path
+        // passes through worktree-relative (policy.policy.contract is
+        // the raw config value; startInstance joins it under the
+        // worktree, and an absolute path would hash-miss silently).
+        try {
+          const { startInstance } = await import("./instances.ts")
+          const { sha256Hex, canonicalize } = await import("./state.ts")
+          const policyHash = sha256Hex(new TextEncoder().encode(JSON.stringify(canonicalize(policy.policy ?? {}))))
+          const contractRelative = typeof policy.policy?.contract === "string" ? policy.policy.contract : null
+          await trace("startInstance:pre", { contractRelative })
+          const { instanceId } = await startInstance({
+            worktree: directory,
+            resolved: playbook,
+            policySha256: policyHash,
+            contractPath: contractRelative,
+          })
+          await trace("startInstance:ok", { instanceId })
+          emitBadge(sessionID)
+          return { sessionID, started: true, instanceId, reason: null }
+        } catch (error: any) {
+          await trace("startInstance:threw", { error: String(error?.message ?? error) })
+          return { sessionID, started: false, instanceId: null, reason: String(error?.message ?? error) }
         }
       },
     })
@@ -303,12 +380,26 @@ export default Plugin.define({
     // plugin's life: definitions and policies pin per instance, so
     // the resolution a live gate ran is the one the badge and hook
     // see. Cleared on plugin teardown.
+    // A31-debug correction: callers pass the RESOLVED policy (raw
+    // config nested at .policy); the wrapper read .playbook off the
+    // top level, saw undefined, and returned null — killing the whole
+    // playbook layer live while the probe (given the raw shape) worked.
     const playbookByWorktree = new Map<string, any>()
     const resolvePlaybook = async (directory: string, policy: any): Promise<any | null> => {
-      if (policy == null || typeof policy.playbook !== "string") return null
+      if (policy == null) return null
+      const raw = policy.policy ?? policy
+      if (typeof raw.playbook !== "string") return null
       if (playbookByWorktree.has(directory)) return playbookByWorktree.get(directory)
-      const found = await resolvePlaybookDefinition({ worktree: directory, policy, mode: policy.mode })
-      if (found.status !== "found") return null
+      // A31-debug correction #2: return the FULL resolveDefinition result,
+      // not the slim {name, definition} — startInstance's recordPins needs
+      // tier/path/sha256, and the slim shape wrote a record whose workflow
+      // pin carried only {name}, which readInstance's strict validator
+      // rejects. Every other consumer reads .definition or .status and is
+      // unaffected by the richer object.
+      const { resolveDefinition } = await import("./definition.ts")
+      const mode = policy.effectiveMode ?? raw.mode
+      const found = await resolveDefinition({ name: raw.playbook, worktree: directory, mode })
+      if ((found as any).status !== "found") return null
       playbookByWorktree.set(directory, found)
       return found
     }
@@ -336,13 +427,28 @@ export default Plugin.define({
       if (typeof directory === "string") {
         try {
           const current = await resolveTurnInstance({ worktree: directory })
+          // TEMP trace A31-debug: badge stage read. Remove after live pass.
+          {
+            const { appendFile, mkdir } = await import("node:fs/promises")
+            const tp = join(directory, ".opencode", "workflow-state", "rpc-trace.jsonl")
+            await mkdir(join(directory, ".opencode", "workflow-state"), { recursive: true }).catch(() => {})
+            await appendFile(tp, JSON.stringify({ step: "badge:current", current: current === null ? "null" : current.instanceId }) + "\n").catch(() => {})
+          }
           if (current !== null) {
             const { readInstance } = await import("./instances.ts")
             const record = await readInstance({ worktree: directory, instanceId: current.instanceId })
             stage = record.stage as string
             stageEntrySnapshot = record.stageEntrySnapshot as string
+            {
+              const { appendFile } = await import("node:fs/promises")
+              await appendFile(join(directory, ".opencode", "workflow-state", "rpc-trace.jsonl"), JSON.stringify({ step: "badge:stage", stage }) + "\n").catch(() => {})
+            }
           }
-        } catch {
+        } catch (error: any) {
+          {
+            const { appendFile } = await import("node:fs/promises")
+            await appendFile(join(directory, ".opencode", "workflow-state", "rpc-trace.jsonl"), JSON.stringify({ step: "badge:threw", error: String(error?.message ?? error) }) + "\n").catch(() => {})
+          }
           // No active instance or no playbook: nothing to surface.
         }
       }
@@ -511,7 +617,11 @@ export default Plugin.define({
               worktree: directory,
               instanceId: current.instanceId,
               definition: playbook.definition,
-              policy,
+              // A31-debug correction #3: the wiring layer's contract is the
+              // RAW policy shape (the locked suites pass policyFor() raw);
+              // passing the resolved object left commands/paths nested and
+              // every rule read them as unbound/unassigned.
+              policy: policy.policy,
               to: input.to as string,
               sessionID: context.sessionID,
               events,
@@ -644,7 +754,10 @@ export default Plugin.define({
           const verdict = await isPathWritable({
             worktree: directory,
             instanceId: current.instanceId,
-            policy,
+            // Raw path bindings (isPathLocked/pathRoles read the raw
+            // shape) plus the resolved effectiveMode for the A29 mode
+            // gate — one object carrying both.
+            policy: { ...(policy.policy ?? policy), effectiveMode: policy.effectiveMode },
             definition: playbook.definition,
             path: relative,
           })
@@ -772,7 +885,9 @@ export default Plugin.define({
                   worktree: directory,
                   instanceId: current.instanceId,
                   stage: stageRecord,
-                  policy,
+                  // Raw shape (correction #3 class): pathRoles reads
+                  // paths off the raw policy.
+                  policy: policy.policy ?? policy,
                   definition: playbook.definition,
                 })
                 if (!verdict.pass) {
@@ -1055,60 +1170,66 @@ export default Plugin.define({
         }
 
         // Increment 10 — mechanical write/shell capture for playbook
-        // projects. Every tool call flows through decideWriteLogging;
-        // edit/write records against the cycle's window, shell
-        // classifies and records. Gated on the active instance: no
-        // instance means no log. Tool-call events are the harness's
-        // only sight of a write, so this is what written_before reads.
-        if (type === "session.tool.called" || type === "session.tool.success") {
+        // projects, on the shapes the host actually delivers (verified
+        // from checkpoint events.json, 2026-12-02): changed files ride
+        // session.step.ended under data.files (worktree-relative); shell
+        // commands ride session.tool.called under data.input.command.
+        // The earlier tool-event shape (data.tool / data.path) does not
+        // exist on this host, so nothing ever recorded — the live
+        // red->green gate failed "changed: 0 files" for exactly this
+        // reason. Gated on the active instance: no instance, no log.
+        if (type === "session.step.ended" || type === "session.tool.called") {
           const current = await resolveTurnInstance({ worktree: directory }).catch(() => null)
           if (current !== null) {
             const { readInstance } = await import("./instances.ts")
             const record = await readInstance({ worktree: directory, instanceId: current.instanceId }).catch(() => null)
             if (record !== null) {
               const payload = (event as any).data ?? {}
-              const tool = typeof payload.tool === "string" ? payload.tool : ""
-              const path = typeof payload.path === "string" ? payload.path : (typeof payload.args?.path === "string" ? payload.args.path : undefined)
-              const command = typeof payload.command === "string" ? payload.command : (typeof payload.args?.command === "string" ? payload.args.command : undefined)
-              const decision = await decideWriteLogging({ worktree: directory, tool, path, command, sessionId: sessionID }).catch(async (error) => {
-                // Capture must never fail silently: the gate's
-                // unknown-on-missing-evidence already fails closed in
-                // enforce, but the operator needs to distinguish "no
-                // writes" from "capture broken" — hence the incident
-                // naming the failed step.
-                await new IncidentLog(directory)
-                  .record({ kind: "write_capture_failed", sessionID, detail: `${tool}${path === undefined ? "" : ` ${path}`}: ${String(error?.message ?? error)}` })
-                  .catch(() => {})
-                return { action: "ignore" as const }
-              })
-              if (decision.action === "record-write") {
-                void recordWrite({
-                  worktree: directory,
-                  instanceId: current.instanceId,
-                  cycle: record.cycle as number,
-                  sessionId: sessionID,
-                  agentId: sessionID,
-                  tool,
-                  path: decision.path,
-                }).catch(async (error) => {
+              if (type === "session.step.ended" && Array.isArray(payload.files)) {
+                // A step that changed files is the harness's authoritative
+                // write observation: record each file against the cycle.
+                // The tool label is nominal — consumers read kind/seq/path.
+                for (const file of payload.files) {
+                  if (typeof file !== "string" || file.trim() === "") continue
+                  const absolute = file.startsWith("/") ? file : resolve(directory, file)
+                  void recordWrite({
+                    worktree: directory,
+                    instanceId: current.instanceId,
+                    cycle: record.cycle as number,
+                    sessionId: sessionID,
+                    tool: "write",
+                    path: absolute,
+                  }).catch(async (error) => {
+                    await new IncidentLog(directory)
+                      .record({ kind: "write_capture_failed", sessionID, detail: `record ${file}: ${String(error?.message ?? error)}` })
+                      .catch(() => {})
+                  })
+                }
+              } else if (type === "session.tool.called" && typeof payload.input?.command === "string") {
+                // Shell-family call: the classifier decides whether it
+                // may write; flagged paths feed the chronology rule.
+                const command = payload.input.command as string
+                const decision = await decideWriteLogging({ worktree: directory, tool: "shell", command, sessionId: sessionID }).catch(async (error) => {
                   await new IncidentLog(directory)
-                    .record({ kind: "write_capture_failed", sessionID, detail: `record ${decision.path}: ${String(error?.message ?? error)}` })
+                    .record({ kind: "write_capture_failed", sessionID, detail: `classify ${command.slice(0, 80)}: ${String(error?.message ?? error)}` })
                     .catch(() => {})
+                  return { action: "ignore" as const }
                 })
-              } else if (decision.action === "classify-shell") {
-                void recordShell({
-                  worktree: directory,
-                  instanceId: current.instanceId,
-                  cycle: record.cycle as number,
-                  sessionId: sessionID,
-                  command: decision.command,
-                  mayWrite: decision.mayWrite,
-                  paths: decision.paths,
-                }).catch(async (error) => {
-                  await new IncidentLog(directory)
-                    .record({ kind: "write_capture_failed", sessionID, detail: `shell ${decision.command}: ${String(error?.message ?? error)}` })
-                    .catch(() => {})
-                })
+                if (decision.action === "classify-shell") {
+                  void recordShell({
+                    worktree: directory,
+                    instanceId: current.instanceId,
+                    cycle: record.cycle as number,
+                    sessionId: sessionID,
+                    command: decision.command,
+                    mayWrite: decision.mayWrite,
+                    paths: decision.paths,
+                  }).catch(async (error) => {
+                    await new IncidentLog(directory)
+                      .record({ kind: "write_capture_failed", sessionID, detail: `shell ${decision.command.slice(0, 80)}: ${String(error?.message ?? error)}` })
+                      .catch(() => {})
+                  })
+                }
               }
             }
           }
