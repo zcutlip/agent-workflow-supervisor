@@ -331,6 +331,71 @@ module instead of deferring — the wiring the increment-5 suite
 named. Unbound roles fail the check, never throw. 5 tests added
 to the locked A11 suite; the deferred-types test drops run
 (review + approval still defer).
+Amendment A29 (2026-12-02, increment-11 prep; surfaced while
+drafting the live pass): the write fence's scope denial is an
+enforce-only tooth. Original: isPathWritable denied scope
+violations in every mode whenever a playbook and instance were
+active — an unrecorded choice that contradicted two settled
+positions (denial machinery stays enforce-only; permissive
+first, #714/#743-era decisions) and would have put teeth in
+steer. New: locks deny in every mode (a locked file edited is
+wrong in any mode — the lock's integrity purpose); scope denies
+only when the policy's effectiveMode is enforce. Below enforce
+the fence is silent on scope and the informed machinery reports
+(incident + envelope + steering). Suite: the enforce scope test's
+policy fixture gains effectiveMode: "enforce" (its semantics were
+always enforce-intended — the fixture simply never said so); a
+new test pins scope-below-enforce as writable; the lock test
+unchanged now doubles as the locks-below-enforce pin. RED
+confirmed (new test failed against the as-built fence), then
+green 391/391 (1287 assertions). wiring.test.ts re-locked
+424cc67d6ebc8304667148568556c5710226dc7b22fba699180c8daf43d22849.
+Decision: user ruled (A) over keep-as-built 2026-12-02 — "(B)
+seems insane given its ditching what we planned."
+A29 amendment gate (2026-12-02): SUPPORTS_TRANSITION, no findings,
+all four sharp questions supported with citations. The gate's
+residual, verified in code: enforce is unreachable from config —
+policy.ts:359 downgrades any requested enforce to advisory (a
+Phase 3 relic; the entire enforce tooth, including A29's scope
+denial, cannot fire live). Fix delivered as A30 below.
+Amendment A30 (2026-12-02, enforce-mode resolution): the Phase 3
+relic "enforce remains advisory until Phase 4" is retired —
+Phase 4 has landed. Original: policy.ts:359 downgraded any
+requested enforce to advisory (fail-invisible: a config saying
+enforce got advisory behavior with no error); the locked Phase 2
+test 16 pinned the downgrade as intended. New: the mode passes
+through as resolved — steer steers, enforce enforces; the type
+widens to "advisory" | "steer" | "enforce"; the observer harness
+mirrors the real resolver. Test 16 amended (original expectation
+{ steer: "steer", enforce: "advisory" } → { steer: "steer",
+enforce: "enforce" }), RED confirmed pre-fix ("Received:
+advisory"), green 391/391. contract.test.ts re-locked
+3a494d2a180f6fd07236322bc24d58e1937d0e393c98ef036328585f888143f8;
+contract-support.ts (harness mirror)
+3a42e2e8b438c66722196a678118301adfc683aac538c32235cae123a34b0ff4.
+Permissive-first note: the mode ladder IS the rollout — a
+project sits in steer (informed, everything journaled) and
+flips to enforce when satisfied; no extra switch needed.
+Amendment A31 (2026-12-02, instance start lever): nothing on the
+live host ever started an instance (startInstance had no caller
+outside tests — the transition tool answered "no active
+instance" forever). The contract's lifecycle (§14): instances
+begin only by the user start command, refused while active, ended
+kept on disk, restart only by that command. Delivered as
+/ws-start: rpc.ts workflowStart (user-only), index.ts handler
+(resolvePlaybook → startInstance with pinned policy hash and
+contract path), tui.tsx command with refusal toast. Host-coupled
+glue per the A26 disclosure: startInstance is A9-pinned; the
+handler is live-verified in the filament pass.
+A30/A31 amendment gate (2026-12-02): CONCERNS — two provable A31
+runtime defects the suite cannot see (object passed to sha256Hex;
+absolute contract path silently hash-missing at the baseline) and
+one evidence-layer type residual → all three corrected (byte-shaped
+hash per hashJson's form; worktree-relative contract path, the
+A9-pinned shape; union widened) → re-gate SUPPORTS_TRANSITION, no
+findings. Full trail: a30-a31-evidence.txt. Live-pass checks named
+by the gate: /ws-start returns started:true with an instanceId;
+the started instance records a non-null contractSha256.
 Amendment A28 (2026-12-02, correction-round lockdown; surfaced by
 the increment-10 implementation gate): (1) A27's pid-scan is
 superseded — dead-only reclamation. A waiter may delete the mutex
@@ -377,8 +442,9 @@ and branches; baseline 333 green (383 total, 333 pass). SUPPORTS
 after three rounds (CONCERNS five findings → CONCERNS evidence
 double-count → SUPPORTS) → increment-10-red-gate.md.
 `src/plugins/workflow-supervisor/wiring.test.ts` sha256
-f6e40a2eb3afbb3758d63ee27d555b6ed3f8bd1a1967b318811860daa8293dea
-(re-locked under A28: verifyRunOverlap imports from run.ts).
+424cc67d6ebc8304667148568556c5710226dc7b22fba699180c8daf43d22849
+(re-locked under A28: verifyRunOverlap imports from run.ts; re-locked
+under A29: scope denial enforce-only, 45 tests).
 `src/plugins/workflow-supervisor/instances.test.ts` sha256
 b78a28d4c95188f08c044ed3bcf7ed738e426671056c0c688f83fcfc74ebd70f
 (re-locked under A28: the second mutex-liveness case, empty file).

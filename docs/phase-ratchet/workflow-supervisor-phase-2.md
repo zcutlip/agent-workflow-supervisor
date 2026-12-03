@@ -6,7 +6,7 @@ Status: base contract approved 2026-11-15 (commit 336387e); amendment A1 accepte
 
 Locked 2026-11-15 after A1 acceptance. Any change requires a recorded amendment.
 
-- `contract.test.ts` — SHA-256 `7f45ff8c3b6da77f17216486714eefc9a855a21e2df536b7832a5e6dd0742677`
+- `contract.test.ts` — SHA-256 `7f45ff8c3b6da77f17216486714eefc9a855a21e2df536b7832a5e6dd0742677` — superseded: re-locked under Phase 4 amendments (A3, A10, A30 — enforce resolves to enforce, 2026-12-02) — current hash lives in `workflow-supervisor-phase-4.md`
 - `contract-support.ts` — SHA-256 `6b8a03a146854119c0402a83dc289109b3ff5a2321a2408af1247401a20f21c8`
 - `permission-probe.ts` — SHA-256 `45da1e4ffa9cab602ab9d8ca3e29d7c55eeedd8180434a83c66ce7933aa7398c`
 
