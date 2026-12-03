@@ -46,6 +46,7 @@ interface BadgeState {
   review?: { checkpointID: string; verdict: string; hasFindings: boolean } | null
   stage?: string | null
   stageEntrySnapshot?: string | null
+  gate?: { outcome: string; requestId: string } | null
 }
 
 interface SupervisionDetail {
@@ -396,7 +397,13 @@ export default Plugin.define({
                 }
                 void refreshBadge(sessionID)
               })
-              .catch((error) => debug(`start ${sessionID} failed: ${String(error)}`))
+              .catch((error) => {
+                // A31 follow-up: a rejected call must never be silent —
+                // the live pass showed a stale server swallowing the
+                // start command into invisible debug output.
+                debug(`start ${sessionID} failed: ${String(error)}`)
+                void context.ui.toast({ title: "Start failed", message: String(error?.message ?? error) })
+              })
           },
         },
         {
@@ -424,7 +431,10 @@ export default Plugin.define({
                 }
                 void refreshBadge(sessionID)
               })
-              .catch((error) => debug(`transition ${sessionID} failed: ${String(error)}`))
+              .catch((error) => {
+                debug(`transition ${sessionID} failed: ${String(error)}`)
+                void context.ui.toast({ title: "Transition failed", message: String(error?.message ?? error) })
+              })
           },
         },
       ],
@@ -443,6 +453,11 @@ export default Plugin.define({
         if (!badge.active) return null
         const parts = [`ws:${badge.mode}`]
         if (badge.stage) parts.push(badge.stage)
+        // Increment 11 — the last gate judgment beside the stage: the
+        // decision-relevant fact at a gate, distinct from the per-turn
+        // review verdict below (a just-granted stage next to a stale
+        // turn concern read as a contradiction live).
+        if (badge.gate) parts.push(`gate:${badge.gate.outcome}`)
         if (badge.hasUnresolved) parts.push(`${badge.attempts}/${badge.limit}`)
         if (badge.episodeMode === "collab") parts.push("collab")
         if (badge.muted) parts.push("muted")

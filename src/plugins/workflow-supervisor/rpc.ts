@@ -37,6 +37,17 @@ export const WorkflowSupervisorRpc = Rpc.define({
           },
           stage: { type: ["string", "null"] },
           stageEntrySnapshot: { type: ["string", "null"] },
+          // Increment 11 — the last gate judgment (transition outcome),
+          // null when none. Distinct from the per-turn review verdict.
+          gate: {
+            type: ["object", "null"],
+            properties: {
+              outcome: { type: "string" },
+              requestId: { type: "string" },
+            },
+            required: ["outcome", "requestId"],
+            additionalProperties: false,
+          },
         },
         required: [
           "sessionID",
@@ -53,6 +64,7 @@ export const WorkflowSupervisorRpc = Rpc.define({
           "review",
           "stage",
           "stageEntrySnapshot",
+          "gate",
         ],
         additionalProperties: false,
       },
@@ -280,6 +292,15 @@ export const WorkflowSupervisorRpc = Rpc.define({
           },
           stage: { type: ["string", "null"] },
           stageEntrySnapshot: { type: ["string", "null"] },
+          gate: {
+            type: ["object", "null"],
+            properties: {
+              outcome: { type: "string" },
+              requestId: { type: "string" },
+            },
+            required: ["outcome", "requestId"],
+            additionalProperties: false,
+          },
         },
         required: [
           "sessionID",
@@ -296,6 +317,7 @@ export const WorkflowSupervisorRpc = Rpc.define({
           "review",
           "stage",
           "stageEntrySnapshot",
+          "gate",
         ],
         additionalProperties: false,
       },

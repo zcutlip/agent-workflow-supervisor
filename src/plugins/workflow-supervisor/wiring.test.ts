@@ -342,8 +342,40 @@ describe("requestTransition", () => {
     expect(pending.requestId).toBe("req-rq-pending")
   })
 
-  test("a matching grant advances through approval", async () => {
+  test("A33 — a clean below-enforce approval edge runs its review before parking, verdict on the pending record", async () => {
     const { requestTransition } = await import("./wiring.ts")
+    const { EpisodeState } = await import("./routing.ts")
+    const worktree = await gitWorktree()
+    // contract-lock's design -> tests shape: review + approval on one edge.
+    const { instanceId, resolved } = await startFlow(
+      worktree,
+      flowFor("rq-review-approval", { "red -> green": [{ changed: "tests" }, { review: "the tests encode the agreed behavior" }, { approval: "user" }] }, wideScope),
+    )
+    const policy = policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"] })
+    await writeFile(join(worktree, "test", "a.test.ts"), "test one\ntest two\n")
+    const episodes = new EpisodeState()
+    const reviewCalls: string[] = []
+    const result = await requestTransition({
+      worktree, instanceId, definition: resolved.definition, policy,
+      to: "green", sessionID: "s1", events: [{ path: "test/a.test.ts", seq: 1 }], requestId: "req-rq-review-approval",
+      // Below enforce: deterministic checks pass, approval declared → the
+      // evaluator says pending; the review must still run before parking.
+      enforced: false, episodes, grants: [],
+      review: async ({ rubric }) => {
+        reviewCalls.push(rubric)
+        return { report: "**Verdict:** SUPPORTS_TRANSITION\n\nNo findings." }
+      },
+    })
+    expect(reviewCalls).toHaveLength(1)
+    expect(result.advanced).toBe(false)
+    expect(result.awaitingApproval).toBe(true)
+    const pending = JSON.parse(await readFile(join(worktree, ".opencode", "workflow-state", "instances", instanceId, "pending.json"), "utf8"))
+    expect(pending.edge).toBe("red -> green")
+    expect(pending.reviewResults).toEqual([{ rule: "the tests encode the agreed behavior", result: "pass" }])
+    expect(pending.results ?? []).toEqual([])
+  })
+
+  test("a matching grant advances through approval", async () => {    const { requestTransition } = await import("./wiring.ts")
     const { EpisodeState } = await import("./routing.ts")
     const { readInstance } = await import("./instances.ts")
     const worktree = await gitWorktree()

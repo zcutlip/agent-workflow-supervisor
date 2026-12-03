@@ -210,6 +210,12 @@ export interface BadgeState {
   // active. The TUI footer shows it so a gate knows where it stands.
   stage: string | null
   stageEntrySnapshot: string | null
+  // Increment 11 — the last gate judgment (transition outcome),
+  // distinct from the per-turn review verdict. Null when no
+  // transition has been evaluated for the active instance. This is
+  // the fix for the live-observed desync where a just-granted stage
+  // sat next to a stale turn-review concern.
+  gate: { outcome: string; requestId: string } | null
 }
 
 /** Badge data for one session: policy-derived mode plus coordinator view. */
@@ -225,6 +231,7 @@ export function supervisionBadgeFromPolicy(input: {
   review?: SessionReview | null
   stage?: string
   stageEntrySnapshot?: string
+  gate?: { outcome: string; requestId: string } | null
 }): BadgeState {
   const view = input.view
   const episodeMode = input.episodeMode ?? "delegate"
@@ -243,6 +250,7 @@ export function supervisionBadgeFromPolicy(input: {
     review: input.review ?? null,
     stage: input.stage ?? null,
     stageEntrySnapshot: input.stageEntrySnapshot ?? null,
+    gate: input.gate ?? null,
   }
   if (!input.policy?.active) return { ...common, active: false }
   return {

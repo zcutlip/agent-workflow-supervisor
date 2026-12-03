@@ -7,7 +7,7 @@
 // done-criterion — not pinned here. Locked suite: wiring.test.ts
 // (A26). Internal-only.
 
-import { readFile } from "node:fs/promises"
+import { readFile, readdir, stat } from "node:fs/promises"
 import { join } from "node:path"
 import { classifyShellCommand } from "./classify.ts"
 import { readInstance, readCurrent } from "./instances.ts"
@@ -118,8 +118,33 @@ export async function resolvePlaybookDefinition(input: {
   return { status: "found", name: (found as any).name, definition: (found as any).definition }
 }
 
-/** Tree fingerprint for staleness: git HEAD plus the sorted status, hashed. State-root changes never appear (gitignored). */
-export async function treeFingerprint(worktree: string): Promise<string> {
+/** The newest transition's outcome for the instance, or null. Gate display only — never authority. */
+export async function latestGate(input: { worktree: string; instanceId: string }): Promise<{ outcome: string; requestId: string } | null> {
+  const dir = statePath(input.worktree, "instances", input.instanceId, "transitions")
+  let entries: string[]
+  try {
+    entries = await readdir(dir)
+  } catch {
+    return null
+  }
+  let best: { outcome: string; requestId: string; mtime: number } | null = null
+  for (const entry of entries) {
+    try {
+      const file = join(dir, entry, "transition.json")
+      const info = await stat(file)
+      const record = JSON.parse(await readFile(file, "utf8")) as { outcome?: unknown; requestId?: unknown }
+      if (typeof record.outcome !== "string" || typeof record.requestId !== "string") continue
+      if (best === null || info.mtimeMs >= best.mtime) {
+        best = { outcome: record.outcome, requestId: record.requestId, mtime: info.mtimeMs }
+      }
+    } catch {
+      continue
+    }
+  }
+  return best === null ? null : { outcome: best.outcome, requestId: best.requestId }
+}
+
+/** Tree fingerprint for staleness: git HEAD plus the sorted status, hashed. State-root changes never appear (gitignored). */export async function treeFingerprint(worktree: string): Promise<string> {
   const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: worktree })
   const status = Bun.spawnSync(["git", "status", "--porcelain"], { cwd: worktree })
   if (head.exitCode !== 0 || status.exitCode !== 0) {
@@ -190,11 +215,17 @@ export async function requestTransition(input: {
   // "pending"): park for the user's informed grant instead of
   // denying with no override path. The failing checks ride the
   // pending record, so the grant is made with the results in hand —
-  // the settled informed-advisory split (denial machinery stays
-  // enforce-only; below enforce the user decides). Reviewer effort
-  // never fires on an already-failed gate.
-  if (evaluation.outcome === "pending") {
-    const failing = evaluation.checks.filter((check) => check.result === "fail").map((check) => check.id)
+  // A32/A33 — a deterministic FAIL below enforce parks for the
+  // user's informed grant instead of denying with no override path.
+  // The gate is the failure itself, not the word "pending": below
+  // enforce the evaluator also returns pending for a clean edge that
+  // merely declares an approval rule (transitions.ts maps
+  // `fails || declaresApproval` to pending), and such an edge must
+  // still run its review rules first — §6's order is review before
+  // approval, every result in hand. Reviewer effort never fires on
+  // an already-failed gate; it does fire on a clean approval edge.
+  const failing = evaluation.checks.filter((check) => check.result === "fail").map((check) => check.id)
+  if (evaluation.outcome === "pending" && failing.length > 0) {
     await ensureStateRoot(input.worktree)
     const { readWriteEvents } = await import("./writes.ts")
     const logEvents = await readWriteEvents({ worktree: input.worktree, instanceId: input.instanceId })
@@ -210,12 +241,13 @@ export async function requestTransition(input: {
     })
     return { advanced: false, outcome: "pending", awaitingApproval: true, requestId, from, to: input.to }
   }
-  // Review rules: run through the injected runner once deterministic
-  // checks passed (denied above means never reached — reviewer
-  // effort never fires on an already-denied transition).
+  // Review rules: run through the injected runner once no
+  // deterministic check failed (denied above means never reached —
+  // reviewer effort never fires on an already-failed gate).
   const reviewRules = rules.filter(
     (rule) => typeof rule === "object" && rule !== null && "review" in (rule as Record<string, unknown>),
   ) as Array<{ review: string }>
+  const reviewResults: Array<{ rule: string; result: string }> = []
   if (reviewRules.length > 0) {
     if (input.review === undefined) {
       return { advanced: false, outcome: "deferred", requestId, from, to: input.to }
@@ -243,6 +275,7 @@ export async function requestTransition(input: {
         return { advanced: false, outcome: "denied", requestId, from, to: input.to }
       }
       await appendLedgerEntry(input.worktree, { kind: "review-judged", instanceId: input.instanceId, requestId, rule: rule.review, result: "pass" })
+      reviewResults.push({ rule: rule.review, result: "pass" })
     }
   }
   if (declaresApproval(input.definition, edge)) {
@@ -258,6 +291,9 @@ export async function requestTransition(input: {
       definitionSha: hashJson(input.definition),
       policySha: hashJson(input.policy),
       evaluatedAt: new Date().toISOString(),
+      // A33 — the review verdicts ride the pending record, so an
+      // informed approval is made with every result in hand (§6/§10).
+      ...(reviewResults.length > 0 ? { reviewResults } : {}),
     }
     await ensureStateRoot(input.worktree)
     await writeJsonAtomic(input.worktree, join("instances", input.instanceId, "pending.json"), pending)
@@ -387,6 +423,11 @@ export interface PendingRequest {
   definitionSha: string
   policySha: string
   evaluatedAt: string
+  // A32/A33 — what parked the gate: the failing rule ids (informed
+  // parking after a deterministic fail) and/or the review verdicts
+  // (clean approval edge — every result in hand before the grant).
+  results?: string[]
+  reviewResults?: Array<{ rule: string; result: string }>
 }
 
 function hashJson(value: unknown): string {

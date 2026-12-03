@@ -26,6 +26,7 @@ import {
   stageDriven,
   shouldRunInformedScope,
   isPathWritable,
+  latestGate,
 } from "./wiring.ts"
 import { recordShell, recordWrite, readWriteEvents } from "./writes.ts"
 import { listGrants, USER_GRANT_SOURCE } from "./grants.ts"
@@ -268,46 +269,27 @@ export default Plugin.define({
         }
       },
       workflowStart: async (input: any) => {
-        // TEMP trace A31-debug: handler reachability. Remove after live pass.
-        const { appendFile, mkdir } = await import("node:fs/promises")
-        const tracePath = join(ctx.location.directory, ".opencode", "workflow-state", "rpc-trace.jsonl")
-        await mkdir(join(ctx.location.directory, ".opencode", "workflow-state"), { recursive: true }).catch(() => {})
-        await appendFile(tracePath, JSON.stringify({ step: "entry", sessionID: input?.sessionID }) + "\n").catch(() => {})
         const sessionID = typeof input?.sessionID === "string" ? input.sessionID : ""
         let directory = ctx.location.directory
         try {
           const session = await ctx.session.get({ sessionID })
           directory = session.location?.directory ?? directory
         } catch {
-          // Keep directory as the location default; the incident below names it.
+          // Keep the location default; the refusal reason carries the rest.
         }
-        // Instrumented: the live pass showed silent no-ops, so every
-        // step of the start path lands in the incidents log — positive
-        // evidence the handler ran, and the exact refusal point if not.
-        await new IncidentLog(directory)
-          .record({ kind: "instance_start_requested", sessionID, detail: `dir=${directory}` })
-          .catch(() => {})
         if (sessionID === "") {
           return { sessionID, started: false, instanceId: null, reason: "no session" }
-        }
-        // TEMP trace A31-debug: each step of the start path. Remove after live pass.
-        const trace = async (step: string, extra: Record<string, unknown> = {}) => {
-          await appendFile(tracePath, JSON.stringify({ step, ...extra }) + "\n").catch(() => {})
         }
         let policy: any
         try {
           policy = await resolveForSession(sessionID)
-          await trace("policy", { playbook: policy?.policy?.playbook ?? null, mode: policy?.effectiveMode ?? null })
         } catch (error: any) {
-          await trace("policy:threw", { error: String(error?.message ?? error) })
           return { sessionID, started: false, instanceId: null, reason: String(error?.message ?? error) }
         }
         let playbook: any
         try {
           playbook = await resolvePlaybook(directory, policy)
-          await trace("playbook", { status: playbook === null ? "null" : playbook.status })
         } catch (error: any) {
-          await trace("playbook:threw", { error: String(error?.message ?? error) })
           return { sessionID, started: false, instanceId: null, reason: String(error?.message ?? error) }
         }
         if (playbook === null) return { sessionID, started: false, instanceId: null, reason: "no playbook configured" }
@@ -315,29 +297,27 @@ export default Plugin.define({
         // records the adoption baseline, enters initial, begins
         // cycle 1. Refused while active (startInstance enforces);
         // ended instances stay on disk, restart happens only here.
-        // Correction round (gate finding 1): hashJson encodes the
-        // canonical JSON to bytes — sha256Hex takes Uint8Array, not an
-        // object. Correction round (gate finding 2): the contract path
-        // passes through worktree-relative (policy.policy.contract is
-        // the raw config value; startInstance joins it under the
-        // worktree, and an absolute path would hash-miss silently).
+        // Correction round (gate finding 1): the policy hash encodes
+        // the canonical JSON to bytes — sha256Hex takes Uint8Array,
+        // not an object. Correction round (gate finding 2): the
+        // contract path passes through worktree-relative
+        // (policy.policy.contract is the raw config value;
+        // startInstance joins it under the worktree, and an absolute
+        // path would hash-miss silently).
         try {
           const { startInstance } = await import("./instances.ts")
           const { sha256Hex, canonicalize } = await import("./state.ts")
           const policyHash = sha256Hex(new TextEncoder().encode(JSON.stringify(canonicalize(policy.policy ?? {}))))
           const contractRelative = typeof policy.policy?.contract === "string" ? policy.policy.contract : null
-          await trace("startInstance:pre", { contractRelative })
           const { instanceId } = await startInstance({
             worktree: directory,
             resolved: playbook,
             policySha256: policyHash,
             contractPath: contractRelative,
           })
-          await trace("startInstance:ok", { instanceId })
           emitBadge(sessionID)
           return { sessionID, started: true, instanceId, reason: null }
         } catch (error: any) {
-          await trace("startInstance:threw", { error: String(error?.message ?? error) })
           return { sessionID, started: false, instanceId: null, reason: String(error?.message ?? error) }
         }
       },
@@ -424,31 +404,22 @@ export default Plugin.define({
       const directory = policy?.session?.location
       let stage: string | undefined
       let stageEntrySnapshot: string | undefined
+      let gate: { outcome: string; requestId: string } | null = null
       if (typeof directory === "string") {
         try {
           const current = await resolveTurnInstance({ worktree: directory })
-          // TEMP trace A31-debug: badge stage read. Remove after live pass.
-          {
-            const { appendFile, mkdir } = await import("node:fs/promises")
-            const tp = join(directory, ".opencode", "workflow-state", "rpc-trace.jsonl")
-            await mkdir(join(directory, ".opencode", "workflow-state"), { recursive: true }).catch(() => {})
-            await appendFile(tp, JSON.stringify({ step: "badge:current", current: current === null ? "null" : current.instanceId }) + "\n").catch(() => {})
-          }
           if (current !== null) {
             const { readInstance } = await import("./instances.ts")
             const record = await readInstance({ worktree: directory, instanceId: current.instanceId })
             stage = record.stage as string
             stageEntrySnapshot = record.stageEntrySnapshot as string
-            {
-              const { appendFile } = await import("node:fs/promises")
-              await appendFile(join(directory, ".opencode", "workflow-state", "rpc-trace.jsonl"), JSON.stringify({ step: "badge:stage", stage }) + "\n").catch(() => {})
-            }
+            // Increment 11 — the last gate judgment rides the badge: a
+            // just-advanced stage next to a stale per-turn concern read
+            // as a contradiction live; the gate field carries the
+            // decision-relevant fact.
+            gate = await latestGate({ worktree: directory, instanceId: current.instanceId }).catch(() => null)
           }
-        } catch (error: any) {
-          {
-            const { appendFile } = await import("node:fs/promises")
-            await appendFile(join(directory, ".opencode", "workflow-state", "rpc-trace.jsonl"), JSON.stringify({ step: "badge:threw", error: String(error?.message ?? error) }) + "\n").catch(() => {})
-          }
+        } catch {
           // No active instance or no playbook: nothing to surface.
         }
       }
@@ -464,6 +435,7 @@ export default Plugin.define({
         review,
         stage,
         stageEntrySnapshot,
+        gate,
       })
     }
 
