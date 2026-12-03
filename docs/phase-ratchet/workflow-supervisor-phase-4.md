@@ -567,6 +567,25 @@ Live-found defects, fixed during the pass (hot-loaded, suite green
    record (`reviewResults`). New pinned case on a combined
    review+approval edge (below enforce), wiring.test.ts 46 tests,
    re-locked under A33 (4960f4cd…).
+10. Held wakes could outlive their quiet (live, post-gate): a wake
+    held because a sibling was briefly active released only on the
+    next execution-terminal event in that folder — and if nobody
+    prompted the folder again, it sat indefinitely (`findings_held_wake`
+    for cp-273d17b9, then an hour of silence). Fixed: the quiet-folder
+    check now also runs on a one-minute timer (event path unchanged),
+    and the hold incident records the active-session roster, so a
+    stale-active phantom names itself.
+11. Delivery coordination was reload-fragile: a reload (this
+    plugin's files, a config change, any restart) drops the in-memory
+    held/unsent wake while the steering log keeps the finding — the
+    earlier "died with the hot-reload" consequence, generalized.
+    Fixed: sends are acknowledged in `steering-acks.jsonl`, and the
+    first event seen for a worktree re-arms the newest
+    unacknowledged delivery per session (12-hour currency window;
+    older findings stay covered by the standing context
+    reassertion). Re-armed findings fire immediately when the folder
+    is quiet — the cp-273d17b9 hold is reclaimed this way on the
+    first post-reload filament activity. Suite 394/394.
 
 Cleanup round (same day): the committed TEMP traces (workflowStart
 step traces, badge traces, the entry incident) are removed; the
