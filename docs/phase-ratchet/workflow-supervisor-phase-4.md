@@ -535,16 +535,26 @@ Live-found defects, fixed during the pass (hot-loaded, suite green
    minted) — wired into `advanceStage`; this cycle's lock moment
    had passed pre-fix, so the fence-denial proof rides the next
    cycle.
+7. Deterministic fail below enforce denied with no override path
+   (live: green→refactor, scope failed on a user-authored
+   `AGENTS.md` amendment; the flow fell through to the reviewer —
+   effort on an already-failed gate — and the denial cited the
+   review, not the actual blocker). Fixed as A32: a deterministic
+   fail below enforce parks for the user's informed grant (pending
+   record carries the failing rule ids), and reviewer effort only
+   fires on a deferred outcome. Enforce still denies. This is the
+   settled informed-advisory split made real, and it exercises
+   increment 7's parked grant path live.
 
 Open items, planned (not built):
 - **Badge/gate sync**: transition outcomes never publish to the
-  badge — after any transition the footer shows the last *turn*
-  review verdict, which reads as contradictory next to a
-  just-granted stage (observed live: `green review:concerns` right
-  after a passed transition). Fix: transition outcomes update the
-  badge (a `gate:` field or replacing the review line once a
-  transition exists), so the gate-relevant line always reflects
-  the last gate judgment.
+   badge — after any transition the footer shows the last *turn*
+   review verdict, which reads as contradictory next to a
+   just-granted stage (observed live: `green review:concerns` right
+   after a passed transition). Fix: transition outcomes update the
+   badge (a `gate:` field or replacing the review line once a
+   transition exists), so the gate-relevant line always reflects
+   the last gate judgment.
 - TUI silent failure: an RPC rejection writes only to invisible
   debug; it should toast like a refusal does.
 - TEMP trace instrumentation (committed with the A29-A31 round)
