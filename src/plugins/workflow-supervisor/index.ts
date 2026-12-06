@@ -17,6 +17,7 @@ import {
   routeReport,
 } from "./routing.ts"
 import { deferRecord, WorkSettle } from "./settle.ts"
+import { persistDefer, clearDefer, listDefers } from "./defer-store.ts"
 import {
   decideWriteLogging,
   resolvePlaybookDefinition,
@@ -1004,9 +1005,22 @@ export default Plugin.define({
     // decision pauses the deadline (a user-input wait is unbounded and
     // named on the badge); a genuinely stuck helper is force-run at the
     // deadline with a defer record naming the missing evidence.
-    const armDeferTimer = (sessionID: string, directory: string): void => {
+    // Live defect 12 — the armed defer is mirrored to disk: a reload
+    // used to drop the timer and the turn went unreviewed entirely.
+    const armDeferTimer = (
+      sessionID: string,
+      directory: string,
+      delayMs: number = deferTimeoutMs,
+      originalArmedAt?: number,
+      originalDeadlineAt?: number,
+    ): void => {
       const existing = pendingRuns.get(sessionID)
       if (existing !== undefined) clearTimeout(existing.timer)
+      const armedAt = originalArmedAt ?? Date.now()
+      // A re-arm preserves the original deadline: an expired one stays
+      // expired (a second reload still forces), never resets to now.
+      const deadlineAt = originalDeadlineAt ?? Date.now() + delayMs
+      void persistDefer({ worktree: directory, sessionID, directory, deadlineAt, armedAt }).catch(() => {})
       const timer = setTimeout(() => {
         const pending = pendingRuns.get(sessionID)
         if (pending === undefined) return
@@ -1020,6 +1034,7 @@ export default Plugin.define({
         }
         pendingRuns.delete(sessionID)
         settle.clear(sessionID)
+        void clearDefer({ worktree: pending.directory, sessionID }).catch(() => {})
         void new IncidentLog(pending.directory)
           .record({
             kind: "defer_deadline_forced",
@@ -1027,9 +1042,32 @@ export default Plugin.define({
             detail: `inFlight=${state.inFlight}`,
           })
           .catch(() => {})
-        void runExecutionCheckpoint(sessionID, pending.directory, deferRecord(state, deferTimeoutMs))
-      }, deferTimeoutMs)
+        void runExecutionCheckpoint(sessionID, pending.directory, deferRecord(state, Date.now() - armedAt))
+      }, delayMs)
       pendingRuns.set(sessionID, { directory, timer, paused: false })
+    }
+
+    // Live defect 12 — resume a defer that outlived a reload. Runs on
+    // the first activity seen for a directory (same trigger as the
+    // delivery re-arm); an expired deadline force-runs immediately,
+    // a live one re-arms for its remainder. The in-memory settle
+    // state is empty after a reload, so the deadline is the contract
+    // either way, and the run's defer record stays honest.
+    const rearmDefers = async (directory: string): Promise<void> => {
+      const defers = await listDefers({ worktree: directory }).catch(() => [])
+      for (const entry of defers) {
+        if (entry.directory !== directory) continue
+        if (pendingRuns.has(entry.sessionID)) continue
+        const remaining = Math.max(0, entry.deadlineAt - Date.now())
+        armDeferTimer(entry.sessionID, directory, remaining, entry.armedAt, entry.deadlineAt)
+        await new IncidentLog(directory)
+          .record({
+            kind: "defer_rearmed",
+            sessionID: entry.sessionID,
+            detail: remaining === 0 ? "deadline passed; forcing" : `remainingMs=${remaining}`,
+          })
+          .catch(() => {})
+      }
     }
 
     // A16 follow-up (live, 2026-12-03): a held wake released only on
@@ -1114,6 +1152,7 @@ export default Plugin.define({
         if (!rearmedDirs.has(directory)) {
           rearmedDirs.add(directory)
           void rearmDeliveries(directory)
+          void rearmDefers(directory)
         }
         const observer = observerFor(directory)
         const type = (event as any).type as string
@@ -1179,6 +1218,7 @@ export default Plugin.define({
             if (pending !== undefined) {
               pendingRuns.delete(settledParent)
               clearTimeout(pending.timer)
+              void clearDefer({ worktree: pending.directory, sessionID: settledParent }).catch(() => {})
               void runExecutionCheckpoint(settledParent, pending.directory)
             }
           }
