@@ -916,6 +916,11 @@ export default Plugin.define({
           const siblingActive = siblingActiveIn(directory, sessionID)
           const plan = deliveryPlan({ active, episodeMode: episodes.mode(sessionID), siblingActive })
           const text = plan.resume ? wakeMessage(decision.text) : decision.text
+          // A held wake's queue send is only a placeholder — the real
+          // delivery is the held release. Acking here would make the
+          // held wake un-rearmable after a reload (gate finding: the
+          // ack must ride the send that actually carries the wake).
+          const held = !plan.resume && siblingActive && !active
           await new SteeringLog(directory).record({
             sessionID,
             checkpointID: result.checkpointID,
@@ -937,15 +942,20 @@ export default Plugin.define({
               checkpointID: result.checkpointID,
             },
           })
-          // Delivery accepted: acknowledge so a reload never re-arms it.
-          await new SteeringLog(directory)
-            .acknowledge({ sessionID, checkpointID: result.checkpointID })
-            .catch(() => {})
+          // Acknowledge only when this send carried the wake (or the live
+          // steer). A held placeholder stays unacked until the held
+          // release acks the actual resume send, so a reload while held
+          // re-arms it.
+          if (!held) {
+            await new SteeringLog(directory)
+              .acknowledge({ sessionID, checkpointID: result.checkpointID })
+              .catch(() => {})
+          }
           if (plan.resume) {
             void new IncidentLog(directory)
               .record({ kind: "findings_wake", sessionID, detail: result.checkpointID })
               .catch(() => {})
-          } else if (siblingActive && !active) {
+          } else if (held) {
             // A16 — an idle builder with an active sibling: the findings
             // queue with a badge marker, and the wake is held until the
             // folder is quiet so two sessions never edit one tree at once.
