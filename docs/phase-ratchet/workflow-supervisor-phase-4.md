@@ -599,10 +599,27 @@ Live-found defects, fixed during the pass (hot-loaded, suite green
     discarded the in-memory timer and the turn went unreviewed
     entirely. Two defects stack here — the missed child-settle
     signal (the "subagent results arrive as chat" class) and
-    in-memory defers that do not survive a reload. Captured, not
-    yet fixed: the defer timer needs reload durability (or a
-    durable pending-run record re-armed like the delivery queue)
-    and the child-settle miss needs its own look.
+    in-memory defers that do not survive a reload. Fixed (same
+    day): each armed defer is mirrored to
+    `.opencode/workflow-state/deferred-runs/<session>.json`, cleared
+    when the run fires or the settle releases, and re-armed on the
+    first post-reload activity in the directory (expired deadlines
+    force-run immediately, live ones resume their remainder; the
+    `defer_rearmed` incident makes it visible, and the persisted
+    armed-at/deadline survive re-arms so repeated reloads cannot
+    reset the clock). The missed child-settle signal remains a live
+    limit, but the deadline contract and the `defer_rearmed`
+    incident now disclose the post-reload gap — and the review
+    self-heals on the first post-reload activity in the directory
+    (the same trigger limit as item 11) instead of being lost
+    outright.
+    Defect-12 gate (2026-12-06): NOT_REQUESTED on an unnamed-gate
+    envelope (envelope's fault; two minor accuracy findings issued),
+    both applied (activity-trigger qualifier; original
+    armed-at/deadline preserved through re-arms so repeated reloads
+    cannot reset the clock), then SUPPORTS_TRANSITION with the
+    re-arm arithmetic traced clean. Suite 397/397 (1303 assertions,
+    20 files; defer-store.test.ts new).
 
 Cleanup round (same day): the committed TEMP traces (workflowStart
 step traces, badge traces, the entry incident) are removed; the
@@ -618,5 +635,5 @@ denial (rides filament's next cycle) and the footer `gate:` render
 (awaits a TUI restart).
 
 Open items: none for the build. Field-validation and follow-up
-fixes ride real usage (items 10-12 above; item 12 is the open
-defect — captured, not yet fixed).
+fixes ride real usage (items 10-12 above; all fixed). The lock/
+fence live proof still rides filament's next red → green.
