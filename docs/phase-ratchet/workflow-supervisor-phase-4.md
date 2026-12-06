@@ -585,7 +585,24 @@ Live-found defects, fixed during the pass (hot-loaded, suite green
     older findings stay covered by the standing context
     reassertion). Re-armed findings fire immediately when the folder
     is quiet — the cp-273d17b9 hold is reclaimed this way on the
-    first post-reload filament activity. Suite 394/394.
+    first post-reload filament activity. Limit, stated: after a
+    reload the plugin's active-session view is empty until sessions
+    re-emit activity, so a pre-reload sibling mid-turn is invisible
+    to the quiet check; the re-arm could then wake while that
+    sibling still edits (the collision the hold exists to prevent).
+    The hold still converges as soon as any session activity is
+    observed. Suite 394/394.
+12. Deferred checkpoint runs die with a reload (live, 2026-12-06):
+    a turn ended with a delegated test subagent whose settle signal
+    never landed, so the A9 defer held the checkpoint on its
+    10-minute force deadline; a plugin hot-reload in that window
+    discarded the in-memory timer and the turn went unreviewed
+    entirely. Two defects stack here — the missed child-settle
+    signal (the "subagent results arrive as chat" class) and
+    in-memory defers that do not survive a reload. Captured, not
+    yet fixed: the defer timer needs reload durability (or a
+    durable pending-run record re-armed like the delivery queue)
+    and the child-settle miss needs its own look.
 
 Cleanup round (same day): the committed TEMP traces (workflowStart
 step traces, badge traces, the entry incident) are removed; the
@@ -600,4 +617,6 @@ SUPPORTS_TRANSITION, no findings → increment-11-gate.md.
 denial (rides filament's next cycle) and the footer `gate:` render
 (awaits a TUI restart).
 
-Open items: none.
+Open items: none for the build. Field-validation and follow-up
+fixes ride real usage (items 10-12 above; item 12 is the open
+defect — captured, not yet fixed).
