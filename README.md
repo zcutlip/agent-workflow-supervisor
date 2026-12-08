@@ -16,6 +16,7 @@ Independent-reviewer supervision for coding-agent workflows: per-turn checkpoint
 - `src/plugins/workflow-supervisor/` — the plugin (server, TUI, RPC); its `README.md` covers semantics.
 - `src/agents/workflow-reviewer.md` — the reviewer agent: read-only, evidence-bound, advisory only.
 - `src/commands/workflow-review.md` — manual `/workflow-review` trigger.
+- `docs/glossary.md` — the project's vocabulary: one meaning per term, words to avoid.
 - `docs/phase-ratchet/` — design history: phases, amendments, challenges, gap audit.
 
 ## Install (global)

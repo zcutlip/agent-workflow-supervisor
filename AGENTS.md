@@ -8,8 +8,9 @@
 ## Layout
 - `src/plugins/workflow-supervisor/` — plugin modules with colocated `*.test.ts` suites. Locked suites are hash-pinned in the Phase 4 contract: never edit them; change them only by recorded amendment with a fresh run.
 - `src/plugins/workflow-supervisor/workflows/` — the four built-in playbooks as shipped fixtures. `skills/definition-authoring/` — the definition-authoring skill.
+- `docs/glossary.md` — the project's vocabulary: one meaning per term, words to avoid. Read it before writing docs.
 - `docs/phase-ratchet/` — phase contracts, the build plan, per-increment gate files. The gap audit is the decisions record; the challenges log is the harness-agnostic transfer log.
-- `docs/claude-port/` and `docs/assets/` are gitignored packaging inputs — present on disk, untracked by design.
+- `docs/claude-port/` is a git submodule (the Companion's full document set); `docs/assets/` is a gitignored packaging input — present on disk, untracked by design.
 - `.opencode/workflow-review/` is transient evidence I write for reviewers (gitignored). Verdicts live in `docs/phase-ratchet/` gate files, never there.
 
 ## Build ritual (Phase 4)
