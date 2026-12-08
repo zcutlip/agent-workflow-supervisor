@@ -17,6 +17,8 @@ Two cited lessons (#15 incidents log, #16 supervision ends when the work
 ends) are recognizable as ours from the 2026-11-22 rag-mcp sweep, so the
 blind spot is narrow; their adapter, approval-surface, and steering
 details remain unverifiable until the most recent versions are shared.
+**Superseded 2026-12-07:** the full six-document set now lives in
+`docs/claude-port/` as a submodule and has been read in full; see §7.
 
 ## Headline
 
@@ -228,3 +230,83 @@ order:
 Not adoptable: the fixed pipeline itself — no custom stages,
 transitions, or per-stage rules, which is exactly what our definition
 format exists to provide.
+
+## 7. Full-set review against the Companion submodule (2026-12-07)
+
+The Companion docs are now a git submodule at `docs/claude-port/`
+(revision `8495e7f`, the six-document set: README, glossary, port,
+format, catalog, opencode-lessons). This section supersedes the
+blind-spot note at the top: `claude-code-port.md` and
+`opencode-lessons.md` have been read in full, and our code was
+checked against the load-bearing claims. Their lesson table maps our
+challenges log as of revision `8ca8014338d2` (2026-11-30); the
+entries added to `workflow-supervisor-challenges.md` on 2026-12-07
+(delivery durability, gate-line separation, turn-vs-gate evidence,
+the locked-fixture case) are the delta their next sync will pick up.
+
+Adopt from their docs, highest value first:
+
+1. **Structured reviewer output** (port R-REP; their lesson 22):
+   `report.json` validated against a schema, the engine reading only
+   JSON and rendering `report.md` for people. Ours still parses
+   prose; two dead-letter incidents and a tolerance layer later, a
+   schema removes the class. If the host cannot enforce a schema,
+   require JSON and fail closed on unparseable output.
+2. **Git-object snapshots** (format §9.5): capture via a temporary
+   index and `git write-tree`, storing a tree ID, instead of content
+   blobs under the state root. Dedupes, diffs untracked files
+   correctly, and removes the tooling collision recorded in the
+   challenges log (biome scanning our blob copies).
+3. **Reassertion cadence** (port §5, R-STG-4): inject on prompt,
+   then only when the session's state version changed. Ours
+   reasserts on every model call — growth without new information.
+4. **Truncated evidence fails closed** (port R-OBS-5): a checkpoint
+   with truncated evidence starts no reviewer. Ours reviews cut
+   evidence with flags set; a reviewer judging a cut diff risks a
+   wrong-clean.
+5. **Unattended operation as design input** (port §5): transitions
+   as the primary checkpoint, denials never ask, escalation stops
+   the builder cleanly, approvals only from user-typed expansion
+   with scheduled and cross-session prompts explicitly excluded,
+   timed waits. This is the material our parked lights-out decision
+   needs; adopting the mode itself remains the user's call.
+6. **Start rules** (format §5.7): validated in our format but
+   never evaluated (verified in code). Either evaluate them at
+   instance start or mark them declared-not-enforced in validation;
+   silence is the one option off the table.
+7. **Error fingerprint dedup** (port R-ERR): fingerprints in an
+   errors file instead of unbounded incident repetition.
+8. **Doc hygiene** (their README, and every doc's status line + open
+   questions with resolution paths): a reading-order index and a
+   single open-questions table with ownership would serve this repo
+   the way it serves theirs.
+
+Terminology decisions this review fixes:
+
+- The definition pointer is the policy field `workflow` (renamed
+  2026-12-07; the old `playbook` field is rejected with a rename
+  error — no alias, no dual spelling). The old free-form label field
+  is gone; nothing read it. "Workflow definition" names the file.
+- "Gate" means the whole transition mechanism; build-stage reviews
+  are "increment reviews", never "gates".
+- "Supervision" alone is ambiguous; use "supervision mode" for the
+  attended/unattended axis if adopted, and "workflow supervision"
+  for the project's activity.
+- "Lock" is the file-freeze mechanism; the PID-file mutex is always
+  "state mutex".
+- Never "phase" for a workflow stage.
+
+Verified as already at parity (no action): all eight rule primitives
+are implemented, not merely validated; automatic checkpoints already
+skip subagent sessions (`observer.ts:181`); checkpoint/full modes,
+delivered-finding history, the repeat-based steering budget,
+severity-gated delivery, pins and reload, adoption baseline, and
+sanctioned lock reopening all have counterparts.
+
+Answers we can send them, now recorded as outward positions in the
+challenges log: built-in parameter overrides (allowed, recorded
+beside the pin), override scope (reviewer-failure denials only),
+single-parent `extends`, lock reopening (built and live-tested), the
+`written_before` "observed order, never first contact" semantics, the
+visible-warning contract-only fallback, and the auto-advance position
+they still hold open.

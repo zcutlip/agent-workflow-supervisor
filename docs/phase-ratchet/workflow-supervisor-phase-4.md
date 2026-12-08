@@ -86,7 +86,7 @@ Marker discipline tightens in one place, learned from turnstile: an exact marker
 
 One user-only command: one word, no confirmation step, no mid-gesture display. Rule results and the verdict live on the badge and in the report before the decision; the grant lands as a ledger record with its source, never in the builder's ears.
 
-Overrides stay narrow (n): reviewer-failure denials only. A waiver that clears a lock or a failed run deletes the guarantee; everything else is fixed by work, re-pin, or re-run — all of which the user can always do outside the gate. Revisable later if too tight.
+Overrides stay narrow (n): reviewer-failure denials only. An override that clears a lock or a failed run deletes the guarantee; everything else is fixed by work, re-pin, or re-run — all of which the user can always do outside the gate. Revisable later if too tight.
 
 Authority by mode — who moves a transition forward:
 
@@ -567,6 +567,35 @@ Live-found defects, fixed during the pass (hot-loaded, suite green
    record (`reviewResults`). New pinned case on a combined
    review+approval edge (below enforce), wiring.test.ts 46 tests,
    re-locked under A33 (4960f4cd…).
+Amendment A34 (2026-12-07, policy schema fix; user-decided
+"fix now"): the definition pointer is the policy field `workflow`.
+Original: `workflow` was a required free-form label no code read,
+and the pointer was a later-added `playbook` field — two
+near-synonyms, one dead, and the opposite of the Companion's schema
+(where `workflow` IS the pointer), which is what made the glossary
+try to declare them aliases. New: `workflow` names the definition
+(built-in or `.opencode/definitions/<name>`); optional, absent means
+contract-only; the label field is deleted; `playbook` is removed
+outright with no compatibility layer (project rule: no backward
+compatibility or deprecation while pre-release — it fails as an
+unknown field). Consumers updated: resolvePlaybookDefinition and
+shouldRunInformedScope read `policy.workflow`; the plugin's
+resolvePlaybook wrapper reads `raw.workflow`. Locked suites
+amended and re-locked: definitions.test.ts
+c8920ffef7ed65b23e9f701c97916d4872e79712886928cefca79a26d7a53720
+(policy-bindings fixtures to the new schema; the config-free guard
+keeps no-pointer; the removed field pinned to fail as an unknown
+field), wiring.test.ts
+0f54595c0b89f805b9e33b294316125d6fe96032f2e106e1228d5e1d7e3b3685
+(resolvePlaybookDefinition + shouldRunInformedScope fixtures).
+Filament's policy migrates in the same round (`workflow: "tdd"`,
+playbook line deleted; owner-hand edit, the policy path is fenced).
+Suite 397/397 (1303 assertions).
+A34 gate (2026-12-07): CONCERNS — two leftover comments still
+described the abandoned alias ("deprecated input alias the parser
+normalizes away"), contradicting the no-compat rule; both rewritten
+to state the unknown-field rejection, and the missing pin added
+(the removed field fails as `Unknown policy field: playbook`).
 10. Held wakes could outlive their quiet (live, post-gate): a wake
     held because a sibling was briefly active released only on the
     next execution-terminal event in that folder — and if nobody

@@ -299,9 +299,65 @@ checkpoint, surviving restarts, other sessions filtered out. It reports
 the verdict; it never grants a transition. Verified by suite plus a live
 host read, with the user confirming the footer line.
 
+**The verdict line was also asked to be the gate line.** After a transition
+was granted, the footer still showed the last *turn* review's concern — two
+different facts (what the last review of this session concluded, and what
+the last transition judgment decided) wearing one field, reading as a
+contradiction at exactly the moment the user needed clarity. *Resolution:*
+two display fields with distinct sources — the per-turn review verdict, and
+a `gate:<outcome>` line read from the newest transition record (granted,
+denied, pending) — both display-only, neither ever an authority. At a gate,
+the decision-relevant fact must be the last gate judgment, not the last
+review. Filament live pass, 2026-12-03.
+
+**Coordination held only in memory, so a reload dropped it.** A wake held
+because a sibling session looked active released only on the next
+execution-terminal event; when nobody prompted the folder again it sat for
+an hour with the finding undelivered. The same class covered deferred
+checkpoint runs (a reload discarded the force timer and a turn went
+unreviewed entirely) and the delivery queue itself. Host reloads are
+ambient — config edits, package updates, the supervisor's own files — so
+in-memory coordination cannot be the only copy. *Resolution:* durable
+records plus re-arm. Steering records live in an append-only log;
+delivery acks live beside them and only a send that actually carried the
+wake is acknowledged (a held placeholder is not); on the first activity in
+a worktree after any reload, the newest unacknowledged delivery per
+session re-arms and fires when the folder is quiet. Deferred runs mirror
+to per-session files with their original armed-at and deadline preserved
+across re-arms, so repeated reloads cannot reset the clock; an expired
+deadline force-runs immediately. A timer re-runs the quiet check, so a
+hold cannot outlive the quiet it waited for. Filament live pass,
+2026-12-03→06.
+
+**The turn reviewer cannot see the gate's own evidence.** A review of a
+turn flagged a delegated run as "uncaptured" while the gate itself had
+executed the command and captured its raw output minutes earlier — the
+checkpoint envelope carries the turn's evidence, not the transition's
+rule evidence. The finding was true of the report and false of the gate.
+*Resolution:* gate evidence (rule results with first-hand captured output)
+is the authority for transition validity; turn reviews must not restate
+it as missing. Two obligations follow: the reviewer envelope must carry
+enough to distinguish gate-captured evidence from builder claims, and a
+finding whose minimum correction the machinery cannot deliver is a
+machinery gap, never a builder failure.
+
+**A locked test changed during GREEN and no gate noticed.** A RED-locked
+test fixture was edited inside the GREEN commit to match the
+implementation ("adjust test to exercise the memory op cap"), with a
+verbal go-ahead but no isolated RED evidence — the exact violation locks
+exist to stop, invisible to a turn review until a retrospective compared
+the commits. *Resolution:* locks plus a sanctioned reopening path with a
+price. Reopening requires a recorded user grant, performs the RED-entry
+reset inside the API (never by the caller), demands fresh failing-test
+evidence, replaces the manifest, and rejects every side door — re-take,
+release, and a second reopening all refuse while a reopening is open. The
+live case is also the argument that verbal authorization is necessary
+but never sufficient: after the fact it is indistinguishable from a
+bypass.
+
 ## Open
 
-- Supervisor state inside the worktree trips the project's own tooling. The instance snapshots store content blobs under `.opencode/workflow-state/instances/<id>/snapshots/`, and a project tool that scans the filesystem rather than git (live instance: filament's `biome check .` aborts on a `biome.json` copy inside a blob dir; the count grows with each stage entry) fails through no fault of its own. State is gitignored but tooling does not read git. Every implementer must pick a side: blobs outside the tree (self-containment lost), per-project tooling ignores (a setup burden the user must not carry), or a retention policy that also bounds growth. Present in the filament live pass, 2026-12-03; not yet decided.
+- Supervisor state inside the worktree trips the project's own tooling. The instance snapshots store content blobs under `.opencode/workflow-state/instances/<id>/snapshots/`, and a project tool that scans the filesystem rather than git (live instance: filament's `biome check .` aborts on a `biome.json` copy inside a blob dir; the count grows with each stage entry) fails through no fault of its own. State is gitignored but tooling does not read git. Every implementer must pick a side: blobs outside the tree (self-containment lost), per-project tooling ignores (a setup burden the user must not carry), or a retention policy that also bounds growth. Present in the filament live pass, 2026-12-03. *Direction now supported:* capture as git tree objects (a temporary index, then `git write-tree`) instead of file copies — deduplicated by the object store, invisible to content-scanning tools, and untracked files still count; the Companion design uses this approach (workflow-format.md §9.5).
 
 **One agreement slot, two layers.** Projects carry standing rules plus a
 per-work design agreement. A single slot forces a choice; the unnamed layer
@@ -413,3 +469,13 @@ mechanized.
 **Approval-per-transition reinstalls the critical path.** Requiring the user's explicit grant for every transition — even a clean one with nothing to judge — keeps the user on the exact treadmill supervision exists to remove: approving things that need no judgment. *Stance:* clean transitions advance on their own with every result recorded; the user is summoned for judgment calls, failures, and overrides, never for clean gates. The grant moment stays fully informed (verdict and rule results on the badge and in the report before anyone decides), but informed does not mean hand-operated.
 
 **An observed-write log without containment proves nothing enforceable.** Shell and subprocess writes bypass tool observation, so a chronology log always has a blind slice — and a gate that denies on unprovable order in an undisciplined project just bricks walls. *Stance:* pair the log with stage-scoped containment: where denial applies, writes must come through observed tools and the supervisor runs the pinned commands, so everything the rule needs is seen; everywhere else the grade is record-only and `unknown` is an honest line, never a denial. The gap and the consequence must never meet.
+
+**`written_before` proves observed order, never first contact.** Any write event names a file that may have been changed earlier through a shell, so the rule cannot certify "the first write". *Stance:* define the rule as the first *observed* write in the cycle window and say so everywhere it appears. Unobserved below enforcement records `unknown` and denies nothing; in enforcement it denies, because a gate that cannot prove its rule does not advance on hope. The guarantee's strength equals the observation fence's coverage, no more.
+
+**Built-in parameters are overridable, and the override rides the pin.** A built-in whose limits cannot be tuned gets copied into a project and the shared vocabulary is lost for nothing. *Stance:* allow per-project overrides of built-in parameters, recorded in the ledger beside the resolution pin so an audit shows the values actually enforced.
+
+**Override scope stays narrow: reviewer failure only.** An override that can clear a lock or a failed test run deletes the guarantee the gate exists to provide; an override that cannot clear a transient reviewer error strands an unattended run still. *Stance:* the in-gate override clears denials caused solely by reviewer failure, with the failing rule IDs recorded. The user remains all-powerful outside the gate — re-pinning, amending the definition, or re-running — which is a different act from overriding a recorded failure.
+
+**Single inheritance, flat and deterministic.** Template reuse is worth one level; a hierarchy of definitions is a second configuration system to audit. *Stance:* `extends` takes exactly one parent and resolves flat with no chains. Mixins or multiple parents are additive later if a real case appears, not a redesign.
+
+**A missing or unresolvable workflow is not an error below enforcement — but silence is.** Failing closed on a typo in every mode makes supervision vanish with no visible trace; silently falling back leaves the user believing stage rubrics are active when they are not. Both are the same defect wearing different clothes: an invisible configuration state. *Stance:* below enforcement, an absent or unresolvable name runs contract-only review with no transitions, and the fallback is visible — a user-facing warning plus a ledger record naming the effective mode and that the default applied. Reserve the hard error for enforcement, where transitions are mechanized.

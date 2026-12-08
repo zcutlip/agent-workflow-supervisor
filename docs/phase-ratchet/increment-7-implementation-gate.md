@@ -12,7 +12,7 @@ By question, as verified:
 - **Fidelity** — judgment passes iff SUPPORTS with no blocking or
   major; NOT_REQUESTED/CONCERNS/INSUFFICIENT fail without
   reviewer-failure; UNKNOWN fails as unparseable. Failure
-  constructors return exactly the waiver-consumed shapes. The
+  constructors return exactly the override-consumed shapes. The
   source constant enforced, records carrying kind/instanceId/
   from/to/source, triple-bound satisfaction, clean auto-advance,
   narrow denials naming blockers. Both build corrections accurate;
@@ -20,7 +20,7 @@ By question, as verified:
 - **Completeness** — all plan bullets implemented and pinned:
   exact binding, cross-transition, cross-instance, builder-text
   rejection. Empty report travels the pinned unparseable path.
-  Vacuous waiver over an empty failing set weakens nothing but is
+  Vacuous override over an empty failing set weakens nothing but is
   unpinned — noted, not a finding.
 - **Satisfiability** — verified on write paths: the ledger rejects
   caller `at` and stamps its own; grant and override records both
