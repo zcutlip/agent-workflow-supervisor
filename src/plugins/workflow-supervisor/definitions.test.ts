@@ -753,19 +753,23 @@ describe("parts — host role bindings", () => {
 })
 
 describe("policy bindings", () => {
-  test("parseWorkflowPolicy accepts paths and commands bindings", async () => {
+  // A34 (2026-12-07) — schema fix: `workflow` is the definition
+  // pointer (matching the Companion); the old free-form `workflow`
+  // label is gone (nothing read it) and `playbook` is removed with no
+  // alias (it fails as an unknown field). Original fixtures below
+  // used the label+playbook pair.
+  test("parseWorkflowPolicy accepts the workflow pointer and path/command bindings", async () => {
     const { parseWorkflowPolicy } = await import("./policy.ts")
     const parsed: any = parseWorkflowPolicy(`{
       "enabled": true,
       "mode": "enforce",
-      "workflow": "contract-tests-lock-verify",
+      "workflow": "tdd",
       "version": 1,
       "contract": "docs/contract.md",
-      "playbook": "tdd",
       "paths": { "tests": ["test/**"], "impl": ["src/**"] },
       "commands": { "test": "bun test" },
     }`)
-    expect(parsed.playbook).toBe("tdd")
+    expect(parsed.workflow).toBe("tdd")
     expect(parsed.paths).toEqual({ tests: ["test/**"], impl: ["src/**"] })
     expect(parsed.commands).toEqual({ test: "bun test" })
   })
@@ -778,31 +782,29 @@ describe("policy bindings", () => {
     // than on a vacuous unknown-field match.
     expect(() =>
       parseWorkflowPolicy(`{
-        "enabled": true, "mode": "enforce", "workflow": "w", "version": 1,
-        "contract": "docs/c.md", "playbook": "tdd",
+        "enabled": true, "mode": "enforce", "workflow": "tdd", "version": 1,
+        "contract": "docs/c.md",
         "paths": { "tests": ["test/**"] }, "commands": { "test": "" },
       }`),
     ).toThrow(/command/)
     expect(() =>
       parseWorkflowPolicy(`{
-        "enabled": true, "mode": "enforce", "workflow": "w", "version": 1,
-        "contract": "docs/c.md", "playbook": "tdd",
+        "enabled": true, "mode": "enforce", "workflow": "tdd", "version": 1,
+        "contract": "docs/c.md",
         "paths": { "tests": [] }, "commands": { "test": "bun test" },
       }`),
     ).toThrow(/paths/)
   })
 
-  test("regression guard: the playbook pointer alone is accepted", async () => {
+  test("the removed playbook field fails as an unknown policy field", async () => {
     const { parseWorkflowPolicy } = await import("./policy.ts")
-    const parsed: any = parseWorkflowPolicy(`{
-      "enabled": true,
-      "mode": "steer",
-      "workflow": "contract-tests-lock-verify",
-      "version": 1,
-      "contract": "docs/contract.md",
-      "playbook": "tdd",
-    }`)
-    expect(parsed.playbook).toBe("tdd")
+    expect(() =>
+      parseWorkflowPolicy(`{
+        "enabled": true, "mode": "steer", "version": 1,
+        "contract": "docs/contract.md",
+        "playbook": "tdd",
+      }`),
+    ).toThrow(/Unknown policy field: playbook/)
   })
 
   test("regression guard: a config-free policy parses unchanged", async () => {
@@ -810,11 +812,10 @@ describe("policy bindings", () => {
     const parsed: any = parseWorkflowPolicy(`{
       "enabled": true,
       "mode": "advisory",
-      "workflow": "contract-tests-lock-verify",
       "version": 1,
       "contract": "docs/contract.md",
     }`)
-    expect(parsed.playbook).toBeUndefined()
+    expect(parsed.workflow).toBeUndefined()
     expect(parsed.mode).toBe("advisory")
   })
 

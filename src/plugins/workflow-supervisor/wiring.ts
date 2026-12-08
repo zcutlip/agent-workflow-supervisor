@@ -62,12 +62,12 @@ export function stageSuppressesAutomatics(input: {
   return { suppress: false, reason: "Agent-driven stage in delegate episode: automatics run" }
 }
 
-/** The (k) trigger boundary: informed-advisory checkpoints (playbook present, advisory/steer mode) run the scope evaluation non-enforcing. Enforce evaluates at the gate; contract-only has no stages to check. */
+/** The (k) trigger boundary: informed-advisory checkpoints (workflow definition present, advisory/steer mode) run the scope evaluation non-enforcing. Enforce evaluates at the gate; contract-only has no stages to check. */
 export function shouldRunInformedScope(input: {
-  policy: { playbook?: string } | null
+  policy: { workflow?: string } | null
   mode: string
 }): boolean {
-  if (input.policy?.playbook === undefined) return false
+  if (input.policy?.workflow === undefined) return false
   return input.mode === "advisory" || input.mode === "steer"
 }
 
@@ -105,15 +105,15 @@ export async function decideWriteLogging(input: {
   return { action: "ignore" }
 }
 
-/** Resolve a policy's playbook pointer through to the definition. Absent pointer is contract-only; unresolvable below enforce is absent (the (a) floor). */
+/** Resolve a policy's workflow pointer through to the definition. Absent pointer is contract-only; unresolvable below enforce is absent (the (a) floor). */
 export async function resolvePlaybookDefinition(input: {
   worktree: string
-  policy: { playbook?: string; paths?: Record<string, string[]>; commands?: Record<string, string>; contract?: string }
+  policy: { workflow?: string; paths?: Record<string, string[]>; commands?: Record<string, string>; contract?: string }
   mode: "off" | "advisory" | "steer" | "enforce"
 }): Promise<{ status: "found"; name: string; definition: unknown } | { status: "absent" } | { status: "contract-only" }> {
-  if (input.policy.playbook === undefined) return { status: "contract-only" }
+  if (input.policy.workflow === undefined) return { status: "contract-only" }
   const { resolveDefinition } = await import("./definition.ts")
-  const found = await resolveDefinition({ name: input.policy.playbook, worktree: input.worktree, mode: input.mode })
+  const found = await resolveDefinition({ name: input.policy.workflow, worktree: input.worktree, mode: input.mode })
   if (found.status !== "found") return { status: "absent" }
   return { status: "found", name: (found as any).name, definition: (found as any).definition }
 }

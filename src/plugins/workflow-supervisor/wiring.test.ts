@@ -566,10 +566,11 @@ describe("legacy routing basis", () => {
 })
 
 describe("resolvePlaybookDefinition", () => {
-  test("a playbook pointer resolves through to the definition", async () => {
+  // A34 — the pointer field is `workflow` (schema fix 2026-12-07).
+  test("a workflow pointer resolves through to the definition", async () => {
     const { resolvePlaybookDefinition } = await import("./wiring.ts")
     const worktree = await gitWorktree()
-    const found = await resolvePlaybookDefinition({ worktree, policy: { playbook: "tdd", paths: {}, commands: {} }, mode: "enforce" })
+    const found = await resolvePlaybookDefinition({ worktree, policy: { workflow: "tdd", paths: {}, commands: {} }, mode: "enforce" })
     expect(found.status).toBe("found")
     expect((found as any).name).toBe("tdd")
   })
@@ -586,7 +587,7 @@ describe("resolvePlaybookDefinition", () => {
     const { resolvePlaybookDefinition } = await import("./wiring.ts")
     const worktree = await gitWorktree()
     await expect(
-      resolvePlaybookDefinition({ worktree, policy: { playbook: "no-such-playbook", paths: {}, commands: {} }, mode: "advisory" }),
+      resolvePlaybookDefinition({ worktree, policy: { workflow: "no-such-workflow", paths: {}, commands: {} }, mode: "advisory" }),
     ).resolves.toEqual({ status: "absent" })
   })
 })
@@ -663,16 +664,16 @@ describe("shouldRunInformedScope", () => {
   // scope evaluation non-enforcing; enforce and contract-only
   // sessions do not get checkpoint-time scope (enforce evaluates
   // at the gate; contract-only has no stages to check).
-  test("playbook + advisory/steer runs the informed scope check", async () => {
+  test("a workflow pointer + advisory/steer runs the informed scope check", async () => {
     const { shouldRunInformedScope } = await import("./wiring.ts")
-    const policy = { playbook: "tdd", paths: {}, commands: {} }
+    const policy = { workflow: "tdd", paths: {}, commands: {} }
     expect(shouldRunInformedScope({ policy, mode: "advisory" })).toBe(true)
     expect(shouldRunInformedScope({ policy, mode: "steer" })).toBe(true)
   })
 
   test("enforce and contract-only sessions skip it", async () => {
     const { shouldRunInformedScope } = await import("./wiring.ts")
-    expect(shouldRunInformedScope({ policy: { playbook: "tdd", paths: {}, commands: {} }, mode: "enforce" })).toBe(false)
+    expect(shouldRunInformedScope({ policy: { workflow: "tdd", paths: {}, commands: {} }, mode: "enforce" })).toBe(false)
     expect(shouldRunInformedScope({ policy: { paths: {}, commands: {} }, mode: "advisory" })).toBe(false)
   })
 })

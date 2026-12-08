@@ -369,7 +369,10 @@ export default Plugin.define({
     const resolvePlaybook = async (directory: string, policy: any): Promise<any | null> => {
       if (policy == null) return null
       const raw = policy.policy ?? policy
-      if (typeof raw.playbook !== "string") return null
+      // 2026-12-07 schema fix — the definition pointer is `workflow`.
+      // `playbook` is gone entirely (no alias, no deprecation): a config
+      // that still uses it fails the policy parse as an unknown field.
+      if (typeof raw.workflow !== "string") return null
       if (playbookByWorktree.has(directory)) return playbookByWorktree.get(directory)
       // A31-debug correction #2: return the FULL resolveDefinition result,
       // not the slim {name, definition} — startInstance's recordPins needs
@@ -379,7 +382,7 @@ export default Plugin.define({
       // unaffected by the richer object.
       const { resolveDefinition } = await import("./definition.ts")
       const mode = policy.effectiveMode ?? raw.mode
-      const found = await resolveDefinition({ name: raw.playbook, worktree: directory, mode })
+      const found = await resolveDefinition({ name: raw.workflow, worktree: directory, mode })
       if ((found as any).status !== "found") return null
       playbookByWorktree.set(directory, found)
       return found

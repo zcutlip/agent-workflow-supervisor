@@ -8,6 +8,10 @@ export type WorkflowMode = (typeof workflowModes)[number]
 export interface WorkflowPolicy {
   enabled: boolean
   mode: WorkflowMode
+  // The workflow definition pointer (built-in name or
+  // `.opencode/definitions/<name>`). Absent means contract-only review.
+  // Canonical since the 2026-12-07 schema fix: `workflow` names the
+  // definition; the old free-form label field is gone (nothing read it).
   workflow?: string
   version?: number
   contract?: string
@@ -16,11 +20,9 @@ export interface WorkflowPolicy {
   // title matches a glob pattern (utility sessions such as commit agents).
   reviewChoreTurns?: boolean
   muteTitles?: string[]
-  // Phase 4 — optional pointer to a playbook (built-in name or
-  // `.opencode/definitions/<name>` file). Absent means contract-only review.
-  playbook?: string
-  // Phase 4 — role bindings a playbook's path and command roles resolve
-  // against; required roles must be bound when a playbook needs them.
+  // Phase 4 — role bindings a workflow definition's path and command
+  // roles resolve against; required roles must be bound when a
+  // definition needs them.
   paths?: Record<string, string[]>
   commands?: Record<string, string>
 }
@@ -197,7 +199,6 @@ export function parseWorkflowPolicy(contents: string): WorkflowPolicy {
     "contract",
     "reviewChoreTurns",
     "muteTitles",
-    "playbook",
     "paths",
     "commands",
   ])
@@ -220,8 +221,12 @@ export function parseWorkflowPolicy(contents: string): WorkflowPolicy {
   ) {
     throw policyError("invalid_policy", "Policy field muteTitles must be an array of nonempty strings", contents)
   }
-  if (parsed.playbook !== undefined && (typeof parsed.playbook !== "string" || parsed.playbook.trim() === "")) {
-    throw policyError("invalid_policy", "Policy field playbook must be a nonempty string", contents)
+  // 2026-12-07 schema fix — `workflow` is the definition pointer.
+  // No compatibility layer: the old `playbook` name is simply gone
+  // (unknown field), per the project's no-backward-compatibility rule
+  // while pre-release.
+  if (parsed.workflow !== undefined && (typeof parsed.workflow !== "string" || parsed.workflow.trim() === "")) {
+    throw policyError("invalid_policy", "Policy field workflow must be a nonempty string", contents)
   }
   if (parsed.paths !== undefined && !isPathsBinding(parsed.paths)) {
     throw policyError("invalid_policy", "Policy field paths must map each role to a nonempty list of globs", contents)
@@ -234,9 +239,6 @@ export function parseWorkflowPolicy(contents: string): WorkflowPolicy {
   const mode = parsed.mode as WorkflowMode
   if (!enabled || mode === "off") return { enabled, mode }
 
-  if (typeof parsed.workflow !== "string" || parsed.workflow.trim() === "") {
-    throw policyError("invalid_policy", "Policy field workflow must be a nonempty string", contents)
-  }
   if (!Number.isInteger(parsed.version) || parsed.version !== 1) {
     throw policyError("invalid_policy", "Policy field version must be the integer 1", contents)
   }
@@ -250,17 +252,19 @@ export function parseWorkflowPolicy(contents: string): WorkflowPolicy {
     throw policyError("invalid_policy", "Policy contract must stay within the worktree", contents)
   }
 
+  // The pointer is `workflow`; `playbook` is rejected above (renamed),
+  // so no alias can reach the output.
+  const definitionPointer = parsed.workflow as string | undefined
   return {
     enabled,
     mode,
-    workflow: parsed.workflow,
+    ...(definitionPointer === undefined ? {} : { workflow: definitionPointer }),
     version: parsed.version,
     contract: parsed.contract,
     // A16 — chore muting is a policy default: a project that wants its
     // commit turns reviewed sets reviewChoreTurns: true.
     reviewChoreTurns: parsed.reviewChoreTurns === true,
     ...(parsed.muteTitles === undefined ? {} : { muteTitles: parsed.muteTitles as string[] }),
-    ...(parsed.playbook === undefined ? {} : { playbook: parsed.playbook as string }),
     ...(parsed.paths === undefined ? {} : { paths: parsed.paths as Record<string, string[]> }),
     ...(parsed.commands === undefined ? {} : { commands: parsed.commands as Record<string, string> }),
   }
