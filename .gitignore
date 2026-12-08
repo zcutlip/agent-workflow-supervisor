@@ -22,5 +22,5 @@ bun.lock
 
 
 # ignore claude port-related docs
-docs/claude-port
+docs/claude-port-old
 docs/assets
