@@ -6,6 +6,15 @@
 
 Independent-reviewer supervision for coding-agent workflows: per-turn checkpoints, badge verdicts, opt-in steering and gates.
 
+> [!WARNING]
+> **Under active development — not usable yet.** This repository is a
+> build in progress: APIs, policy schema and state layout change without
+> migration paths, install steps are manual and version-coupled to one
+> host build, and live validation is still underway. Nothing here is
+> released or supported. Watch the repository rather than installing it;
+> this notice will change to name exactly what works when any of it is
+> dogfood-able by someone other than the author.
+
 - Every completed turn in an enabled project gets an automatic checkpoint, judged by a fresh-context reviewer against the project's agreed contract — never by the builder's own summary.
 - The verdict (`clean`, `concerns`, `insufficient`, `supports`) sticks on the footer badge with the checkpoint id; full reports live under `.opencode/workflow-state/checkpoints/`.
 - `advisory` observes and reports only; `steer` additionally delivers findings to the builder and wakes idle sessions; `enforce` reserves deterministic gates (Phase 4).
