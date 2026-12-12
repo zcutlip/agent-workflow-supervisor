@@ -84,7 +84,7 @@ Marker discipline tightens in one place, learned from turnstile: an exact marker
 
 ## 10. Approval
 
-One user-only command: one word, no confirmation step, no mid-gesture display. Rule results and the verdict live on the badge and in the report before the decision; the grant lands as a ledger record with its source, never in the builder's ears. "User-only" here is an authority convention, not a security boundary: see `workflow-supervisor-authority-boundary.md` — the host's local API credential is same-user readable, so the grant holds mechanically only under OS isolation.
+One user-only command: one word, no confirmation step, no mid-gesture display. Rule results and the verdict live on the badge and in the report before the decision; the grant lands as a ledger record with its source, never in the builder's ears. "User-only" here is an authority convention, not a security boundary: see `workflow-supervisor-authority-boundary.md` — the host's local API credential is same-user readable, so the grant holds mechanically only under OS isolation. Authority is refused outside a private (`--standalone`) server: the shared service publishes its password to disk and cannot grant or start (`server-mode.ts`), and the shell fence denies agents the opencode CLI (`cli-guard.ts`).
 
 Overrides stay narrow (n): reviewer-failure denials only. An override that clears a lock or a failed run deletes the guarantee; everything else is fixed by work, re-pin, or re-run — all of which the user can always do outside the gate. Revisable later if too tight.
 

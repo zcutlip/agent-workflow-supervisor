@@ -25,6 +25,15 @@ repository root:
   later model calls.
 - `enforce` is reserved for Phase 4 deterministic gates; it currently records
   advisory behavior.
+- Gates — starting an instance and granting a transition — run only when the
+  TUI runs with `--standalone`: the private server's API password is minted by
+  the TUI, handed over the spawn environment, deleted before plugins load, and
+  never written to disk. The shared background service publishes its password
+  to a same-user-readable file, so authority there is refused
+  (`server-mode.ts`). In a supervised project the shell fence also denies
+  agent invocations of the opencode CLI (`cli-guard.ts`), with the boundary
+  stated in the denial. Evidence and residuals:
+  `docs/phase-ratchet/workflow-supervisor-authority-boundary.md`.
 
 Automatic checkpoints fire on every `session.execution.succeeded` in an
 enabled project. Explicit checkpoints are available through the `checkpoint`
