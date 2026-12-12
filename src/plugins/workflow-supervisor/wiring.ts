@@ -7,7 +7,7 @@
 // done-criterion — not pinned here. Locked suite: wiring.test.ts
 // (A26). Internal-only.
 
-import { readFile, readdir, stat } from "node:fs/promises"
+import { readFile, readdir, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { classifyShellCommand } from "./classify.ts"
 import { readInstance, readCurrent } from "./instances.ts"
@@ -160,6 +160,16 @@ export interface RequestTransitionResult {
   requestId: string
   from: string
   to: string
+  // A36 — the review rules' outcome, with the report inline so a
+  // denied gate hands the builder the finding it must act on.
+  review?: Array<{
+    rule: string
+    result: "pass" | "fail"
+    verdict: string
+    report?: string
+    reportPath?: string
+    reviewerFailure?: string
+  }>
 }
 
 /**
@@ -211,6 +221,7 @@ export async function requestTransition(input: {
     return { advanced: false, outcome: evaluation.outcome, requestId, from, to: input.to }
   }
   const rules = rulesForEdge(input.definition, edge)
+  const base = join("instances", input.instanceId, "transitions", requestId)
   // A32 — deterministic fail below enforce (evaluation outcome
   // "pending"): park for the user's informed grant instead of
   // denying with no override path. The failing checks ride the
@@ -247,13 +258,73 @@ export async function requestTransition(input: {
   const reviewRules = rules.filter(
     (rule) => typeof rule === "object" && rule !== null && "review" in (rule as Record<string, unknown>),
   ) as Array<{ review: string }>
-  const reviewResults: Array<{ rule: string; result: string }> = []
+  const reviewResults: Array<{ rule: string; result: string; verdict?: string; report?: string }> = []
+  const reviewOut: NonNullable<RequestTransitionResult["review"]> = []
+  const reviewCheckResults: Array<{ checkId: string; result: string; verdict: string }> = []
+  // A36 — the reviewer is handed real evidence, written before it
+  // starts: the rule results so far (first-hand rule evidence, e.g.
+  // the run rule's captured output), the change set since stage
+  // entry, the write-event window, and the rubrics. The path handed
+  // to the reviewer used to point at nothing.
+  if (reviewRules.length > 0 && input.review !== undefined) {
+    await ensureStateRoot(input.worktree)
+    const { changedSinceStageEntry } = await import("./transitions.ts")
+    const changed = await changedSinceStageEntry({
+      worktree: input.worktree,
+      instanceId: input.instanceId,
+    }).catch(() => [])
+    await writeJsonAtomic(input.worktree, join(base, "evidence.json"), {
+      requestId,
+      edge,
+      from,
+      to: input.to,
+      rubrics: reviewRules.map((rule) => rule.review),
+      enforced: input.enforced ?? true,
+      checks: evaluation.checks.map((check) => ({
+        id: check.id,
+        kind: check.kind,
+        result: check.result,
+        ...(check.detail === undefined ? {} : { detail: check.detail }),
+        ...(check.evidence === undefined ? {} : { evidence: check.evidence }),
+      })),
+      changedSinceEntry: changed,
+      writeEvents: input.events,
+      ...(input.policy.contract === undefined ? {} : { contract: input.policy.contract }),
+    })
+    await writeJsonAtomic(input.worktree, join(base, "events.json"), { requestId, events: input.events })
+  }
+
+  // A36 — the transition record is written by the evaluator before
+  // the review runs, so its outcome said `deferred` even when the
+  // review then denied. Every post-review return path rewrites the
+  // record with the final outcome and the review rules' real results.
+  const ruleIndex = (rule: { review: string }): number => rules.indexOf(rule)
+  const finalizeRecord = async (outcome: string): Promise<void> => {
+    try {
+      const current = JSON.parse(await readFile(statePath(input.worktree, base, "transition.json"), "utf8")) as {
+        checks?: Array<{ id: string; result: string }>
+      }
+      const reviewByCheck = new Map<string, { result: string; verdict: string }>()
+      for (const entry of reviewCheckResults) {
+        reviewByCheck.set(entry.checkId, { result: entry.result, verdict: entry.verdict })
+      }
+      const checks = (current.checks ?? []).map((check) => {
+        const reviewEntry = reviewByCheck.get(check.id)
+        if (reviewEntry === undefined) return check
+        return { ...check, result: reviewEntry.result, detail: `review: ${reviewEntry.verdict}` }
+      })
+      await writeJsonAtomic(input.worktree, join(base, "transition.json"), { ...current, outcome, checks })
+    } catch {
+      // The evaluator's record stands if it cannot be re-read; the
+      // verdict is already in the ledger and the result object.
+    }
+  }
   if (reviewRules.length > 0) {
     if (input.review === undefined) {
       return { advanced: false, outcome: "deferred", requestId, from, to: input.to }
     }
     const { judgeReviewReport, recordReviewFailure } = await import("./review.ts")
-    for (const rule of reviewRules) {
+    for (const [index, rule] of reviewRules.entries()) {
       let raw: { report: string } | { error: string } | { timeout: boolean }
       try {
         raw = await input.review({ rubric: rule.review, requestId })
@@ -266,16 +337,40 @@ export async function requestTransition(input: {
           : recordReviewFailure("timeout" in raw ? { kind: "timeout" as const } : { kind: "error" as const, detail: (raw as { error: string }).error })
       const failed = "result" in judgment ? judgment.result === "fail" : true
       const evidence = "evidence" in judgment ? (judgment.evidence as Record<string, unknown>) : { reviewerFailure: (judgment as { reviewerFailure: string }).reviewerFailure }
+      // A36 — keep the report (or the failure) beside the transition
+      // and carry it in the result, so a denial is actionable.
+      let reportPath: string | undefined
+      if ("report" in raw) {
+        const name = `review-${index + 1}.md`
+        await writeFile(statePath(input.worktree, base, name), raw.report, "utf8")
+        reportPath = join(base, name)
+      } else {
+        const name = `review-${index + 1}.json`
+        await writeJsonAtomic(input.worktree, join(base, name), evidence as Record<string, unknown>)
+        reportPath = join(base, name)
+      }
+      reviewOut.push({
+        rule: rule.review,
+        result: failed ? "fail" : "pass",
+        verdict: typeof evidence.verdict === "string" ? evidence.verdict : "UNKNOWN",
+        ...("report" in raw ? { report: raw.report } : {}),
+        reportPath,
+        ...(typeof evidence.reviewerFailure === "string" ? { reviewerFailure: evidence.reviewerFailure } : {}),
+      })
       if (failed) {
         const detail =
           typeof evidence.reviewerFailure === "string"
             ? `review failed with reviewer failure (${evidence.reviewerFailure}): no parseable verdict`
             : `review failed: ${(evidence.verdict as string) ?? "adverse verdict"}`
         await appendLedgerEntry(input.worktree, { kind: "review-judged", instanceId: input.instanceId, requestId, rule: rule.review, result: "fail", detail })
-        return { advanced: false, outcome: "denied", requestId, from, to: input.to }
+        reviewResults.push({ rule: rule.review, result: "fail" })
+        reviewCheckResults.push({ checkId: `${edge}#${ruleIndex(rule) + 1}`, result: "fail", verdict: String(evidence.verdict ?? "UNKNOWN") })
+        await finalizeRecord("denied")
+        return { advanced: false, outcome: "denied", requestId, from, to: input.to, review: reviewOut }
       }
       await appendLedgerEntry(input.worktree, { kind: "review-judged", instanceId: input.instanceId, requestId, rule: rule.review, result: "pass" })
       reviewResults.push({ rule: rule.review, result: "pass" })
+      reviewCheckResults.push({ checkId: `${edge}#${ruleIndex(rule) + 1}`, result: "pass", verdict: typeof evidence.verdict === "string" ? evidence.verdict : "SUPPORTS_TRANSITION" })
     }
   }
   if (declaresApproval(input.definition, edge)) {
@@ -297,11 +392,13 @@ export async function requestTransition(input: {
     }
     await ensureStateRoot(input.worktree)
     await writeJsonAtomic(input.worktree, join("instances", input.instanceId, "pending.json"), pending)
-    return { advanced: false, outcome: evaluation.outcome, awaitingApproval: true, requestId, from, to: input.to }
+    await finalizeRecord("pending")
+    return { advanced: false, outcome: "pending", awaitingApproval: true, requestId, from, to: input.to, review: reviewOut }
   }
   }
   await advanceStage({ worktree: input.worktree, instanceId: input.instanceId, to: input.to, definition: input.definition, sessionID: input.sessionID, episodes: input.episodes, requestId, from, policy: input.policy })
-  return { advanced: true, outcome: "granted", requestId, from, to: input.to }
+  await finalizeRecord("granted")
+  return { advanced: true, outcome: "granted", requestId, from, to: input.to, review: reviewOut }
 }
 
 function declaresApproval(definition: Record<string, any>, edge: string): boolean {

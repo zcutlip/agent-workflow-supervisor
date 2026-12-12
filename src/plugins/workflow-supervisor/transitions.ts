@@ -204,6 +204,20 @@ export interface StageScopeVerdict {
  * implementation, no drift. Behavior-identical by construction;
  * the locked A11 suite proves it.
  */
+/**
+ * A36 — the transition review's change set: what the worktree changed
+ * since the instance's stage entry. Same helpers the scope check runs,
+ * exported so the wiring can hand a reviewer real evidence.
+ */
+export async function changedSinceStageEntry(input: {
+  worktree: string
+  instanceId: string
+}): Promise<Array<{ path: string; status: string }>> {
+  const record = await readInstance({ worktree: input.worktree, instanceId: input.instanceId })
+  const entryFiles = await readEntryManifest(input.worktree, input.instanceId, record.stageEntrySnapshot as string)
+  return changedSinceEntry(input.worktree, input.instanceId, entryFiles)
+}
+
 export async function evaluateStageScope(input: {
   worktree: string
   instanceId: string

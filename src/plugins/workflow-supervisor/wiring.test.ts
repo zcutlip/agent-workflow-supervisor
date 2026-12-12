@@ -657,6 +657,71 @@ describe("review rules in the request path", () => {
     expect(result.advanced).toBe(false)
     expect(result.outcome).toBe("denied")
   })
+
+  // 2026-12-11 (live pass): transition reviews ran with an evidence
+  // path nothing ever wrote, and their report was discarded — the
+  // builder saw `denied` with no finding and retried identically.
+  // A36: the engine writes the evidence before the reviewer starts,
+  // keeps the report beside the transition, returns it to the caller,
+  // and rewrites the transition record with the final outcome.
+  test("a transition review is handed real evidence; the report is kept, returned, and recorded", async () => {
+    const { requestTransition } = await import("./wiring.ts")
+    const { EpisodeState } = await import("./routing.ts")
+    const { statePath } = await import("./state.ts")
+    const worktree = await gitWorktree()
+    const { instanceId, resolved } = await startFlow(worktree, reviewFlow("rv-evi"))
+    const policy = policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"] })
+    await writeFile(join(worktree, "test", "a.test.ts"), "test one\ntest two\n")
+    const episodes = new EpisodeState()
+    let seen: any = null
+    const result: any = await requestTransition({
+      worktree, instanceId, definition: resolved.definition, policy,
+      to: "green", sessionID: "s1", events: [{ path: "test/a.test.ts", seq: 1 }], requestId: "req-rv-evi",
+      enforced: true, episodes, grants: [],
+      review: async () => {
+        seen = JSON.parse(await readFile(statePath(worktree, "instances", instanceId, "transitions", "req-rv-evi", "evidence.json"), "utf8"))
+        return { report: SUPPORTS_REPORT }
+      },
+    })
+    expect(seen).not.toBeNull()
+    expect(seen.edge).toBe("red -> green")
+    expect(seen.checks.map((check: any) => check.id)).toContain("red -> green#2")
+    expect(JSON.stringify(seen.changedSinceEntry)).toContain("test/a.test.ts")
+    expect(result.outcome).toBe("granted")
+    expect(result.review[0].result).toBe("pass")
+    expect(result.review[0].report).toBe(SUPPORTS_REPORT)
+    const base = statePath(worktree, "instances", instanceId, "transitions", "req-rv-evi")
+    expect(await readFile(join(base, "review-1.md"), "utf8")).toBe(SUPPORTS_REPORT)
+    const record = JSON.parse(await readFile(join(base, "transition.json"), "utf8"))
+    expect(record.outcome).toBe("granted")
+    expect(record.checks.find((check: any) => check.id === "red -> green#2").result).toBe("pass")
+  })
+
+  test("an adverse transition review records the denial and returns the finding", async () => {
+    const { requestTransition } = await import("./wiring.ts")
+    const { EpisodeState } = await import("./routing.ts")
+    const { statePath } = await import("./state.ts")
+    const worktree = await gitWorktree()
+    const { instanceId, resolved } = await startFlow(worktree, reviewFlow("rv-adverse"))
+    const policy = policyFor({ tests: ["test/**"], impl: ["src/**"], docs: ["docs/**"] })
+    await writeFile(join(worktree, "test", "a.test.ts"), "test one\ntest two\n")
+    const episodes = new EpisodeState()
+    const result: any = await requestTransition({
+      worktree, instanceId, definition: resolved.definition, policy,
+      to: "green", sessionID: "s1", events: [{ path: "test/a.test.ts", seq: 1 }], requestId: "req-rv-adverse",
+      enforced: true, episodes, grants: [],
+      review: async () => ({ report: CONCERNS_REPORT }),
+    })
+    expect(result.advanced).toBe(false)
+    expect(result.outcome).toBe("denied")
+    expect(result.review[0].result).toBe("fail")
+    expect(result.review[0].report).toContain("Tests must fail first")
+    const base = statePath(worktree, "instances", instanceId, "transitions", "req-rv-adverse")
+    expect(await readFile(join(base, "review-1.md"), "utf8")).toBe(CONCERNS_REPORT)
+    const record = JSON.parse(await readFile(join(base, "transition.json"), "utf8"))
+    expect(record.outcome).toBe("denied")
+    expect(record.checks.find((check: any) => check.id === "red -> green#2").result).toBe("fail")
+  })
 })
 
 describe("shouldRunInformedScope", () => {
