@@ -13,7 +13,7 @@
 // Internal-only; hook registration feeding this log is wiring (10).
 
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises"
-import { join, relative } from "node:path"
+import { isAbsolute, join, relative, resolve } from "node:path"
 import {
   acquireMutex,
   appendIncident,
@@ -131,6 +131,19 @@ async function appendLogEntry(
   } finally {
     await release()
   }
+}
+
+/**
+ * 2026-12-11 (fence live probe) — the host's permission events deliver
+ * `resources[0]` either absolute or relative to the session's worktree
+ * (verified live: an edit arrived as `test/core/rng.test.ts`). The
+ * fence needs an absolute path for resolveLogPath's containment walk;
+ * this normalizes both forms. Containment and symlink resolution stay
+ * in resolveLogPath, never here.
+ */
+export function permissionResourcePath(worktree: string, resource: string): string | undefined {
+  if (resource.trim() === "") return undefined
+  return isAbsolute(resource) ? resource : resolve(worktree, resource)
 }
 
 /**

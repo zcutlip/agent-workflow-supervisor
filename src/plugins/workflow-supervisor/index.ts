@@ -719,10 +719,10 @@ export default Plugin.define({
           if (playbook === null) return
           const current = await resolveTurnInstance({ worktree: directory }).catch(() => null)
           if (current === null) return
-          const absolute = rawPath.startsWith("/") ? rawPath : undefined
-          if (absolute === undefined) return
-          const { resolveLogPath } = await import("./writes.ts")
-          const relative = await resolveLogPath(directory, absolute).catch(() => null)
+          const { permissionResourcePath, resolveLogPath } = await import("./writes.ts")
+          const candidate = permissionResourcePath(directory, rawPath)
+          if (candidate === undefined) return
+          const relative = await resolveLogPath(directory, candidate).catch(() => null)
           if (relative === null) {
             // Outside the worktree: the static fence owns this case.
             return

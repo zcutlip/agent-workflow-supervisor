@@ -93,6 +93,18 @@ describe("recordWrite", () => {
     expect(await readWriteEvents({ worktree, instanceId: "i1" })).toEqual([])
   })
 
+  // 2026-12-11 (fence live probe) — host permission events deliver
+  // resources[0] worktree-relative (verified live), so the fence
+  // normalizes before resolveLogPath's containment walk. The record
+  // path itself still refuses non-absolute input (the pin above).
+  test("permissionResourcePath absolutizes a relative resource against the worktree", async () => {
+    const { permissionResourcePath } = await import("./writes.ts")
+    const worktree = await temporaryDirectory()
+    expect(permissionResourcePath(worktree, "test/core/rng.test.ts")).toBe(`${worktree}/test/core/rng.test.ts`)
+    expect(permissionResourcePath(worktree, "/abs/already.ts")).toBe("/abs/already.ts")
+    expect(permissionResourcePath(worktree, "   ")).toBeUndefined()
+  })
+
   test("a symlinked path resolves to the real worktree-relative file", async () => {
     const { recordWrite, readWriteEvents } = await import("./writes.ts")
     const { symlink } = await import("node:fs/promises")
