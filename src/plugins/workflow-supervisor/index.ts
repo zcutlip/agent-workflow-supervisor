@@ -17,6 +17,7 @@ import {
   routeReport,
 } from "./routing.ts"
 import { deferRecord, WorkSettle } from "./settle.ts"
+import { isPrivateAuthorityServer } from "./server-mode.ts"
 import { persistDefer, clearDefer, listDefers } from "./defer-store.ts"
 import {
   decideWriteLogging,
@@ -221,6 +222,13 @@ export default Plugin.define({
       },
       workflowTransition: async (input: any) => {
         const sessionID = typeof input?.sessionID === "string" ? input.sessionID : ""
+        // 2026-12-11 — authority requires a private (TUI-spawned) server:
+        // the shared service publishes its API password to a
+        // same-user-readable file, so a gate there is grantable by any
+        // same-user process (server-mode.ts).
+        if (!isPrivateAuthorityServer(process.argv)) {
+          return { sessionID, advanced: false, requestId: null, reason: "authority requires a private server (run the TUI with --standalone); the shared service cannot grant" }
+        }
         if (sessionID === "") return { sessionID, advanced: false, requestId: null, reason: "no session" }
         let directory = ctx.location.directory
         try {
@@ -271,6 +279,11 @@ export default Plugin.define({
       },
       workflowStart: async (input: any) => {
         const sessionID = typeof input?.sessionID === "string" ? input.sessionID : ""
+        // 2026-12-11 — same authority guard as workflowTransition: an
+        // instance may start only in a private TUI-spawned server.
+        if (!isPrivateAuthorityServer(process.argv)) {
+          return { sessionID, started: false, instanceId: null, reason: "authority requires a private server: run the TUI with --standalone" }
+        }
         let directory = ctx.location.directory
         try {
           const session = await ctx.session.get({ sessionID })
@@ -705,7 +718,7 @@ export default Plugin.define({
         const action = typeof event?.action === "string" ? event.action : ""
         const sessionID = typeof event?.sessionID === "string" ? event.sessionID : ""
         const rawPath = Array.isArray(event?.resources) && typeof event.resources[0] === "string" ? event.resources[0] : undefined
-        if ((action === "edit" || action === "write") && rawPath !== undefined && sessionID !== "") {
+        if ((action === "edit" || action === "write" || action === "shell") && rawPath !== undefined && sessionID !== "") {
           let directory = ctx.location.directory
           try {
             const session = await ctx.session.get({ sessionID })
@@ -717,6 +730,26 @@ export default Plugin.define({
           if (policy === null) return
           const playbook = await resolvePlaybook(directory, policy).catch(() => null)
           if (playbook === null) return
+          // 2026-12-11 — CLI guard: the opencode binary is the first
+          // step of every API end-run (spawn your own private pair and
+          // call authority there). A builder never needs it; deny with
+          // a message that states the boundary. This runs before the
+          // instance check on purpose: an agent could otherwise mint an
+          // instance through a self-spawned server in a project that has
+          // not started one yet. Lexical, so quoting and scripts remain
+          // residuals (cli-guard.ts).
+          if (action === "shell") {
+            const { invokesOpenCodeCli } = await import("./cli-guard.ts")
+            if (invokesOpenCodeCli(rawPath)) {
+              event.effect = "deny"
+              event.message =
+                "workflow supervisor: the opencode CLI is reserved to the user; an agent may not start or call a server"
+              void new IncidentLog(directory)
+                .record({ kind: "cli_fence_denied", sessionID, detail: rawPath.slice(0, 300) })
+                .catch(() => {})
+            }
+            return
+          }
           const current = await resolveTurnInstance({ worktree: directory }).catch(() => null)
           if (current === null) return
           const { permissionResourcePath, resolveLogPath } = await import("./writes.ts")
