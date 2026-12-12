@@ -84,7 +84,7 @@ Marker discipline tightens in one place, learned from turnstile: an exact marker
 
 ## 10. Approval
 
-One user-only command: one word, no confirmation step, no mid-gesture display. Rule results and the verdict live on the badge and in the report before the decision; the grant lands as a ledger record with its source, never in the builder's ears.
+One user-only command: one word, no confirmation step, no mid-gesture display. Rule results and the verdict live on the badge and in the report before the decision; the grant lands as a ledger record with its source, never in the builder's ears. "User-only" here is an authority convention, not a security boundary: see `workflow-supervisor-authority-boundary.md` — the host's local API credential is same-user readable, so the grant holds mechanically only under OS isolation.
 
 Overrides stay narrow (n): reviewer-failure denials only. An override that clears a lock or a failed run deletes the guarantee; everything else is fixed by work, re-pin, or re-run — all of which the user can always do outside the gate. Revisable later if too tight.
 
@@ -596,6 +596,46 @@ described the abandoned alias ("deprecated input alias the parser
 normalizes away"), contradicting the no-compat rule; both rewritten
 to state the unknown-field rejection, and the missing pin added
 (the removed field fails as `Unknown policy field: playbook`).
+Amendment A35 (2026-12-11, fence live-probe fix): the write fence
+was built to require an absolute `resources[0]` and to return
+silently otherwise. The first live probe (a whitespace edit to the
+locked test) was accepted; a temporary hook trace showed the host
+delivers `{"action":"edit","resources":["test/core/rng.test.ts"]}` —
+worktree-relative. New: `permissionResourcePath` (writes.ts)
+absolutizes relative resources before resolveLogPath's containment
+walk; containment and symlink handling unchanged; lock denial
+precedes the mode gate exactly as before (A29). writes.test.ts
+amended: one pin for the normalization, new hash
+f95d0809f244890dde130b2b637266cf31ddd26ddfc0ff708fc83795fd7a7b78.
+Suite 398/398 (1306 assertions). Live re-probe PASSED: the tool
+returned `workflow supervisor: locked:red-green-tests`, the incident
+`write_fence_denied` recorded sessionID `ses_e1519c903ffeeSLGUKRviuxSQr`
+and detail `test/core/rng.test.ts: locked:red-green-tests`, and the
+builder confirmed no edit occurred; the TEMP trace was removed after
+the proof. Witness details and the gate trail: `a35-fence-gate.md`.
+Amendment A36 (2026-12-11, transition-review live defects): the
+first live transition inside filament exposed three defects. (1) The
+reviewer was handed `transitions/<requestId>/evidence.json` and
+`events.json` and nothing ever wrote them — it judged with no
+captured evidence. (2) Its report was discarded: the builder's tool
+result said only `denied`, so it retried the identical request and
+was denied again with no finding to act on. (3) The transition
+record kept the evaluator's pre-review `deferred` outcome even when
+the review denied, so the footer's gate line read `deferred` while
+the ledger said denied. New: before any review runs the engine
+writes the evidence (rule results including the `run` rule's
+first-hand captured output, the change set since stage entry, the
+write-event window, the rubrics, the contract, enforcement) and the
+event window; each report is persisted as `review-<n>.md` (or
+`review-<n>.json` for a reviewer failure) and returned inline in
+the tool result as `review[]`; every post-review return path
+rewrites `transition.json` with the final outcome and the review
+rule's real result. `changedSinceStageEntry` exported from
+transitions.ts for the evidence. wiring.test.ts amended: two pins
+(evidence exists and is readable from inside the runner; report
+kept/returned/recorded on pass and on denial), new hash
+84058074ef81f05c64ca44e4a7592515a8698893a9157dd80b360f4ffc432601.
+Suite 400/400 (1323 assertions).
 10. Held wakes could outlive their quiet (live, post-gate): a wake
     held because a sibling was briefly active released only on the
     next execution-terminal event in that folder — and if nobody

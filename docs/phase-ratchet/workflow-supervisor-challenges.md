@@ -357,6 +357,18 @@ bypass.
 
 ## Open
 
+- **The grant channel is a convention, not a security boundary, on this
+  host.** Measured on OpenCode 2.5.1 (standalone sessions under nono):
+  unauthenticated HTTP is refused, but the official CLI authenticates
+  from any same-user shell because `~/.local/state/opencode/service.json`
+  carries the server's `password`. Any process running as the user is
+  therefore a full API client, plugin RPCs included. Unconfined and
+  shared-daemon topologies are unmeasured. The design consequence — say
+  "user-only" only as an authority convention, name OS isolation as the
+  mechanism that makes it mechanical, keep the sandbox optional — is
+  proposed, not decided. Full evidence: the authority-boundary note in
+  this directory.
+
 - Supervisor state inside the worktree trips the project's own tooling. The instance snapshots store content blobs under `.opencode/workflow-state/instances/<id>/snapshots/`, and a project tool that scans the filesystem rather than git (live instance: filament's `biome check .` aborts on a `biome.json` copy inside a blob dir; the count grows with each stage entry) fails through no fault of its own. State is gitignored but tooling does not read git. Every implementer must pick a side: blobs outside the tree (self-containment lost), per-project tooling ignores (a setup burden the user must not carry), or a retention policy that also bounds growth. Present in the filament live pass, 2026-12-03. *Direction now supported:* capture as git tree objects (a temporary index, then `git write-tree`) instead of file copies — deduplicated by the object store, invisible to content-scanning tools, and untracked files still count; the Companion design uses this approach (workflow-format.md §9.5).
 
 **One agreement slot, two layers.** Projects carry standing rules plus a
