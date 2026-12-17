@@ -375,3 +375,16 @@ integrity boundary.
 - Completion claims list landed behavior, observed live behavior, and
   remaining limitations separately. A green suite alone is not acceptance.
 
+## Repair record
+
+### RED
+- Suite `src/plugins/workflow-supervisor/authority.test.ts` — 29 tests;
+  locked 2026-12-17, sha256
+  `3bd954b76fb74db9923639e4cf65ed690e032f74f54ebcbec17dff296104f2de`.
+  RED 29 tests, 20 pass, 9 fail (6 missing degraded surfaces: 5
+  `badge.degraded` + 1 `degraded` RPC schema field; 3 missing
+  visible-fallback warnings); baseline 409 green (438 total, 429 pass,
+  1429 assertions).
+- Gates: RED two rounds (CONCERNS → SUPPORTS_TRANSITION) →
+  `authority-repair-red-gate.md`.
+
