@@ -25,6 +25,11 @@
 
 ## Build ritual (Phase 4)
 - One increment at a time, never bundled: RED suite → independent review → lock → implementation → independent review of the implementation. Order and done-criteria live in `docs/phase-ratchet/workflow-supervisor-phase-4-plan.md` (accepted, 11 increments).
+- Build-process vocabulary (conversation, not product terms — not in `docs/glossary.md`):
+  - **Phase** — 1–5 (1 on-demand review, 2 observation, 3 steering, 4 deterministic gates, 5 reliability).
+  - **Increment** — the gated unit ("phase 4, increment 8"); the authority work is a **repair increment**.
+  - **Step** — where an increment currently stands: `contract` → `RED` → `RED review` → `lock` → `implementation` → `implementation review` → `commit round` (the user's). RED, not a "stage" — stage means a workflow definition's named step (`red`, `green`, `refactor`) and is reserved for that.
+  - Status answers take the form "RED for phase 4, increment 8" / "contract step of the authority repair increment".
 - Gate reviews run through the registered `workflow-reviewer` agent only — never a general subagent told to act read-only (a prose fence, not a fence). Build the envelope from `.opencode/skills/self-review/`: fidelity, completeness, satisfiability, mechanics.
 - "Approved and committed" from the user means approval plus go — proceed immediately when a next step is pending.
 
