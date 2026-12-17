@@ -24,3 +24,9 @@ bun.lock
 # ignore claude port-related docs
 docs/claude-port-old
 docs/assets
+
+# rag-mcp: local Chroma store, its sibling lock, and lifecycle log
+.chroma/
+.chroma.lock
+.rag-mcp.log
+.rag-mcp.log.1

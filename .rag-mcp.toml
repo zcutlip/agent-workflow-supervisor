@@ -1,0 +1,14 @@
+# rag-mcp project config (workflow-supervisor). Committed for portability.
+[chroma]
+persist_dir = "./.chroma"
+
+[ingest]
+directory = "./docs"
+collection = "default"
+# The live Companion docs are the docs/claude-port submodule; skip the
+# superseded pre-submodule copies.
+patterns = ["!claude-port-old/**"]
+
+[logging]
+enabled = true
+path = "./.rag-mcp.log"

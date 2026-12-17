@@ -1,0 +1,14 @@
+{
+    "$schema": "https://opencode.ai/config.json",
+    "mcp": {
+        "servers": {
+            "rag": {
+                "type": "local",
+                "command": [
+                    "rag-mcp"
+                ],
+                "cwd": "."
+            }
+        }
+    }
+}
