@@ -17,7 +17,7 @@ Independent-reviewer supervision for coding-agent workflows: per-turn checkpoint
 
 - Every completed turn in an enabled project gets an automatic checkpoint, judged by a fresh-context reviewer against the project's agreed contract — never by the builder's own summary.
 - The verdict (`clean`, `concerns`, `insufficient`, `supports`) sticks on the footer badge with the checkpoint id; full reports live under `.opencode/workflow-state/checkpoints/`.
-- `advisory` observes and reports only; `steer` additionally delivers findings to the builder and wakes idle sessions; `enforce` reserves deterministic gates (Phase 4).
+- `advisory` observes and reports (with a workflow definition, transition rules are evaluated and recorded non-enforcing); `steer` adds finding delivery and wakes idle sessions; `enforce` refuses transitions that fail a rule or scope check. Locks deny writes in every mode.
 - Global install, per-project opt-in: the plugin is inert where no `.opencode/workflow.jsonc` exists.
 
 ## Layout
@@ -50,7 +50,7 @@ Add `.opencode/workflow.jsonc` at the repository root:
 {
   "enabled": true,
   "mode": "advisory", // off | advisory | steer | enforce
-  "workflow": "contract-tests-lock-verify",
+  "workflow": "tdd",
   "version": 1,
   "contract": "docs/contract.md"
 }
@@ -61,6 +61,8 @@ Missing policy, `enabled: false`, or `mode: "off"` is inert.
 ## Using it
 
 - `/ws` — supervision panel: recent checkpoints, verdicts, steering deliveries.
+- `/ws-start` — start a workflow instance in this project (the policy's `workflow` must resolve to a definition).
+- `/ws-transition <stage>` — request a transition: the gate evaluates scope, locks, the declared rules (including the pinned test command), review and approval, then grants cleanly, parks for your grant, or denies.
 - `/ws-review` — request a review of the current session now; never spends a prompt, report-only. `/ws-review <question>` asks the reviewer that question directly; the builder never sees it.
 - `/ws-collab` — toggle collaboration episode: per-turn reviews suspend while you shape the work with the builder; flip back to delegate for supervised execution.
 - `/ws-mute` — mute the current session (e.g. commit sessions); muted turns skip review.

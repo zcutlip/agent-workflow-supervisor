@@ -369,10 +369,18 @@ bypass.
   private server (`server-mode.ts`); verified live against the running
   service, which returned "authority requires a private server". The
   shell fence also denies agent invocations of the opencode CLI
-  (`cli-guard.ts`), verified live in filament. *Residual:* quoted or
-  script indirection still reaches a self-spawned server, and writing
-  the state directory remains outside any fence; only an integrity
-  boundary outside the agent's reach closes those.
+  (`cli-guard.ts`), verified live in filament. *Grant modes:* the
+  boundary is between requesting and granting, not between "user" and
+  "automatic" — a grant is exercised either by the user interactively or
+  automatically by gate code when the declared rules are clean. *Residual
+  and broader integrity limitation:* quoted or script indirection still
+  reaches a self-spawned server, and loaded code, policy, definitions,
+  static permission rules and state are all same-user writable — a grant
+  can be appended without any API, and a hash chain over rewritable
+  records is a consistency check, not an integrity boundary. Those close
+  only with an authority boundary outside the agent's reach (OS
+  isolation or an in-memory authority key). See the authority-boundary
+  note for the full qualification.
 
 - Supervisor state inside the worktree trips the project's own tooling. The instance snapshots store content blobs under `.opencode/workflow-state/instances/<id>/snapshots/`, and a project tool that scans the filesystem rather than git (live instance: filament's `biome check .` aborts on a `biome.json` copy inside a blob dir; the count grows with each stage entry) fails through no fault of its own. State is gitignored but tooling does not read git. Every implementer must pick a side: blobs outside the tree (self-containment lost), per-project tooling ignores (a setup burden the user must not carry), or a retention policy that also bounds growth. Present in the filament live pass, 2026-12-03. *Direction now supported:* capture as git tree objects (a temporary index, then `git write-tree`) instead of file copies — deduplicated by the object store, invisible to content-scanning tools, and untracked files still count; the Companion design uses this approach (workflow-format.md §9.5).
 

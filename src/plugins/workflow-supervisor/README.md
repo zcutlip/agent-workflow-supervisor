@@ -1,8 +1,6 @@
 # workflow-supervisor
 
-Passive workflow checkpoints backed by an independent reviewer. The plugin is
-globally installed but inert until a project opts in, and it never edits code,
-runs tests, or advances a phase.
+Independent-reviewer supervision for coding-agent workflows: per-turn checkpoints, badge verdicts, steering and deterministic gates. The plugin is the OpenCode adapter/package of the workflow supervisor; it is globally installed but inert until a project opts in. It never edits project code; at a transition it runs the definition's pinned command in gate code and advances a stage only when the gate grants the transition.
 
 ## Usage
 
@@ -20,19 +18,23 @@ repository root:
 ```
 
 - Missing policy, `enabled: false`, or `mode: "off"` is inert.
-- `advisory` observes completed turns and writes review reports only.
-- `steer` additionally delivers findings to the builder and reasserts them on
-  later model calls.
-- `enforce` is reserved for Phase 4 deterministic gates; it currently records
-  advisory behavior.
-- Gates — starting an instance and granting a transition — run only when the
-  TUI runs with `--standalone`: the private server's API password is minted by
-  the TUI, handed over the spawn environment, deleted before plugins load, and
-  never written to disk. The shared background service publishes its password
-  to a same-user-readable file, so authority there is refused
-  (`server-mode.ts`). In a supervised project the shell fence also denies
-  agent invocations of the opencode CLI (`cli-guard.ts`), with the boundary
-  stated in the denial. Evidence and residuals:
+- `advisory` observes completed turns and writes review reports only; with a
+  workflow definition present it also evaluates transitions and records the
+  rule results non-enforcing (informed).
+- `steer` additionally delivers findings to the builder and wakes idle
+  sessions.
+- `enforce` runs the same gates and refuses a transition whose deterministic
+  rule or scope check fails; below `enforce` a failing rule parks the
+  transition for the user's informed grant. Locks deny writes in every mode.
+- Authority checks — starting an instance and granting a transition — are
+  accepted only from a private server argument shape: the TUI runs with
+  `--standalone`, the private server's API password is minted by the TUI,
+  handed over the spawn environment, deleted before plugins load, and never
+  written to disk. The shared background service publishes its password to a
+  same-user-readable file, so authority there is refused (`server-mode.ts`).
+  In a supervised project the shell fence also denies agent invocations of
+  the opencode CLI (`cli-guard.ts`). Both are candidate operational guards,
+  not caller authentication; evidence and residuals:
   `docs/phase-ratchet/workflow-supervisor-authority-boundary.md`.
 
 Automatic checkpoints fire on every `session.execution.succeeded` in an
@@ -125,7 +127,13 @@ assuming this part broke after an OpenCode upgrade.
 
 ## Limits
 
-- No deterministic phase gates yet; reviewer verdicts are advisory.
+- Deterministic gates run at transitions (scope, locks, rules including the
+  pinned test command, review, approval). A reviewer verdict is gate input,
+  never a grant.
+- The host provides no authenticated subject or caller provenance: the
+  server-mode and CLI guards narrow ordinary paths and do not authenticate the
+  caller; same-user-writable code, policy, definitions and state limit
+  tamper-resistance claims. See the authority-boundary note.
 - The session-turn diff is unavailable because the plugin context exposes no
   `session.diff`; the working-tree diff is authoritative.
 - The event stream is live-only, with no replay or automatic reconnection.

@@ -84,14 +84,21 @@ Marker discipline tightens in one place, learned from turnstile: an exact marker
 
 ## 10. Approval
 
-One user-only command: one word, no confirmation step, no mid-gesture display. Rule results and the verdict live on the badge and in the report before the decision; the grant lands as a ledger record with its source, never in the builder's ears. "User-only" here is an authority convention, not a security boundary: see `workflow-supervisor-authority-boundary.md` — the host's local API credential is same-user readable, so the grant holds mechanically only under OS isolation. Authority is refused outside a private (`--standalone`) server: the shared service publishes its password to disk and cannot grant or start (`server-mode.ts`), and the shell fence denies agents the opencode CLI (`cli-guard.ts`).
+Requesting is not granting: the builder requests a transition; a separate authority grants it. Rule results and the verdict live on the badge and in the report before any decision; a grant lands as a ledger record with its source, never in the builder's ears.
+
+Two grant paths:
+
+- **User grant.** One word through the user-only command (`/ws-transition`), no confirmation step, no mid-gesture display. This is the path for informed approvals (approval rules), overrides, and decisions after a failure or missing evidence.
+- **Automatic grant.** Gate code advances a transition whose required rules, review rules, locks and freshness checks all succeed, when the transition declares no approval rule — nobody is summoned to approve a clean gate (the deliberate divergence below).
+
+Neither path gives the requesting builder authority over its own request. The host provides no authenticated subject or caller provenance, so no general user-only boundary is claimed: the authority RPCs refuse outside a private (`--standalone`) server argument shape (`server-mode.ts`), and the shell fence denies agents the opencode CLI (`cli-guard.ts`) — candidate operational guards against ordinary bypass paths, not proof of TUI identity. Same-user-writable inputs — loaded plugin code, policy, workflow definitions, static permission rules and state — limit every tamper-resistance claim; see `workflow-supervisor-authority-boundary.md`.
 
 Overrides stay narrow (n): reviewer-failure denials only. An override that clears a lock or a failed run deletes the guarantee; everything else is fixed by work, re-pin, or re-run — all of which the user can always do outside the gate. Revisable later if too tight.
 
 Authority by mode — who moves a transition forward:
 
 - No playbook (`off`, or advisory/steer without one): transitions do not exist. The user grants by chat, as today; the supervisor observes, reviews, and reports.
-- Informed advisory/steer (playbook present): transitions are requestable with recorded results. If the transition declares no approval rule and every check is clean, it advances without summoning anyone. Otherwise the grant comes through the user-only command above.
+- Informed advisory/steer (playbook present): transitions are requestable with recorded results. If the transition declares no approval rule and every check is clean, it advances without summoning anyone (automatic grant). Otherwise it is pending and the grant is the user's.
 - `enforce`: same rule. The modes differ in what runs and what denies (advisory records, steer delivers, enforce refuses) — not in who may advance a clean gate.
 
 Deliberate divergence: the companion requires explicit user approval for every transition outside `enforce`; we advance clean ones on recorded results. A grant with nothing to judge is the critical path this project exists to remove.
