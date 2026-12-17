@@ -1,5 +1,15 @@
 # AGENTS.md — workflow-supervisor
 
+## Code exploration
+- Start with the codebase index when it is enabled: use the index retrieval tools (`codebase_search`, `codebase_peek`, `codebase_context`) before `read`/`grep`/`glob` — it is very fast and token-efficient. If unsure it exists, check `index_status`; build it with `/index` when missing.
+- Fall back to `read`/`grep`/`glob` for the exact lines you will quote or edit, files the index does not cover (gitignored paths), or when the index is stale or unavailable.
+- The index is a starting point, not proof: confirm anything a gate or citation depends on against the actual file.
+
+## Documentation exploration
+- For questions about the project's documented design, decisions, and process, start with rag-mcp: the `rag` MCP server's `query_documents` tool searches the indexed `docs/` corpus — the same fast, token-efficient win the code index gives for code.
+- Corpus: markdown under `docs/` (synced on server start and watched every 30s; `claude-port-old` excluded). Fall back to `read`/`grep` on `docs/` when the server is not connected, a doc is newer than the last sync, or the query is about exact lines.
+- Retrieval is a pointer, not proof: quote and cite from the actual file, and do not treat a hit's excerpt as the whole document.
+
 ## Verify
 - `bun test src/plugins/workflow-supervisor` is the only gate — no lint/typecheck toolchain or `scripts/` dir survived the extraction. `ses_reviewer archive via sdk: NOT archived` lines in the output are known harmless noise, not failures.
 - `git diff --check` before finishing any edit round.
