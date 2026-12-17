@@ -388,3 +388,14 @@ integrity boundary.
 - Gates: RED two rounds (CONCERNS → SUPPORTS_TRANSITION) →
   `authority-repair-red-gate.md`.
 
+### Implementation
+- Built: `degraded` badge state + RPC schemas (`supervision.ts`,
+  `rpc.ts`), deduped degraded emission and below-enforce visible
+  fallback (`index.ts`), `ws:degraded` footer (`tui.tsx`),
+  `degraded: null` in unlocked `supervision.test.ts` badge shapes.
+  Green 438/438 (1463 assertions), locked suite untouched.
+- Gate: SUPPORTS_TRANSITION, two minor evidence-wording findings
+  closed in evidence → `authority-repair-implementation-gate.md`.
+- Live-host verification: pending acceptance step (named in
+  `.opencode/workflow-review/authority-red-evidence.md`).
+
