@@ -186,6 +186,8 @@ describe("workflow supervisor session visibility", () => {
       stageEntrySnapshot: null,
       // Increment 11 — the last gate judgment, null when none.
       gate: null,
+      // Authority repair — explicit degraded state, null when healthy.
+      degraded: null,
     })
 
     const collab = supervisionBadgeFromPolicy({
@@ -218,6 +220,7 @@ describe("workflow supervisor session visibility", () => {
       stage: null,
       stageEntrySnapshot: null,
       gate: null,
+      degraded: null,
     })
   })
 

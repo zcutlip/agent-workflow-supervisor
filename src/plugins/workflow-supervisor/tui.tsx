@@ -47,6 +47,7 @@ interface BadgeState {
   stage?: string | null
   stageEntrySnapshot?: string | null
   gate?: { outcome: string; requestId: string } | null
+  degraded?: { code: string; message: string } | null
 }
 
 interface SupervisionDetail {
@@ -450,8 +451,8 @@ export default Plugin.define({
           void refreshBadge(sessionID)
           return null
         }
-        if (!badge.active) return null
-        const parts = [`ws:${badge.mode}`]
+        if (!badge.active && !badge.degraded) return null
+        const parts = [badge.degraded ? "ws:degraded" : `ws:${badge.mode}`]
         if (badge.stage) parts.push(badge.stage)
         // Increment 11 — the last gate judgment beside the stage: the
         // decision-relevant fact at a gate, distinct from the per-turn

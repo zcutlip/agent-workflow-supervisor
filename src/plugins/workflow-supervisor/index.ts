@@ -18,6 +18,7 @@ import {
 } from "./routing.ts"
 import { deferRecord, WorkSettle } from "./settle.ts"
 import { isPrivateAuthorityServer } from "./server-mode.ts"
+import { appendLedgerEntry, ensureStateRoot } from "./state.ts"
 import { persistDefer, clearDefer, listDefers } from "./defer-store.ts"
 import {
   decideWriteLogging,
@@ -98,15 +99,33 @@ export default Plugin.define({
       supervisionBadge: async (input: any) => {
         const sessionID = typeof input?.sessionID === "string" ? input.sessionID : ""
         if (sessionID === "") return supervisionBadgeFromPolicy({ sessionID, policy: null })
+        let directory = ctx.location.directory
+        try {
+          const session = await ctx.session.get({ sessionID })
+          directory = session.location?.directory ?? directory
+        } catch {
+          // Keep the location default; the failure below carries the message.
+        }
+        const streamDegraded = degradedByDirectory.get(directory) ?? null
         try {
           const policy = await resolveForSession(sessionID)
-          return await badgeForSession(sessionID, policy)
-        } catch {
+          const badge = await badgeForSession(sessionID, policy)
+          if (streamDegraded !== null && badge?.degraded == null) {
+            return { ...badge, degraded: streamDegraded }
+          }
+          return badge
+        } catch (error: any) {
+          const degraded = {
+            code: String(error?.code ?? "configuration_error"),
+            message: String(error?.message ?? error),
+          }
+          emitConfigurationError(directory, degraded)
           return supervisionBadgeFromPolicy({
             sessionID,
             policy: null,
             episodeMode: episodes.mode(sessionID),
             muted: mutes.isMuted(sessionID),
+            degraded,
           })
         }
       },
@@ -401,6 +420,45 @@ export default Plugin.define({
       return found
     }
 
+    // Authority repair — explicit degraded state and the visible
+    // contract-only fallback. Badge reads resolve policy and definition
+    // (below enforce an absent/unresolvable name runs contract-only
+    // review with a warning + ledger record; hard failures surface
+    // degraded). Both emissions are deduplicated per fingerprint.
+    const degradedByDirectory = new Map<string, { code: string; message: string }>()
+    const configEmitted = new Set<string>()
+    const emitConfigurationError = (directory: string, degraded: { code: string; message: string }): void => {
+      const fingerprint = `badge:${directory}:${degraded.code}:${degraded.message}`
+      if (configEmitted.has(fingerprint)) return
+      configEmitted.add(fingerprint)
+      void rpc.events.emit("configurationError", { ...degraded, fingerprint }).catch(() => {})
+    }
+    const fallbackRecorded = new Set<string>()
+    const recordContractOnlyFallback = async (
+      directory: string,
+      mode: string,
+      workflow: string | null,
+    ): Promise<void> => {
+      const key = `${directory}\0${mode}\0${workflow ?? ""}`
+      if (fallbackRecorded.has(key)) return
+      fallbackRecorded.add(key)
+      const label =
+        workflow === null
+          ? "no workflow definition configured"
+          : `workflow definition '${workflow}' did not resolve`
+      emitConfigurationError(directory, {
+        code: "workflow_fallback",
+        message: `Workflow supervisor: ${label}; running contract-only review in ${mode} mode (default applied)`,
+      })
+      try {
+        await ensureStateRoot(directory)
+        await appendLedgerEntry(directory, { kind: "workflow-fallback", mode, workflow, default: "contract-only" })
+      } catch {
+        // Best-effort record: a failed fallback ledger write must not break
+        // the badge; the user-facing warning still surfaced.
+      }
+    }
+
     const mutedFor = (sessionID: string, policy: any): boolean =>
       mutes.isMuted(sessionID) || titleMuted(policy?.policy?.muteTitles, policy?.session?.title)
 
@@ -422,6 +480,7 @@ export default Plugin.define({
       let stage: string | undefined
       let stageEntrySnapshot: string | undefined
       let gate: { outcome: string; requestId: string } | null = null
+      let degraded: { code: string; message: string } | undefined
       if (typeof directory === "string") {
         try {
           const current = await resolveTurnInstance({ worktree: directory })
@@ -439,6 +498,42 @@ export default Plugin.define({
         } catch {
           // No active instance or no playbook: nothing to surface.
         }
+        // Authority repair — workflow resolution state for the badge.
+        // Below enforce an absent/unresolvable name is the visible
+        // contract-only fallback; a broken definition or an enforce
+        // miss is a hard failure and surfaces degraded.
+        const raw = policy?.policy ?? policy
+        const mode = policy?.effectiveMode ?? raw?.mode ?? "advisory"
+        const workflowName = typeof raw?.workflow === "string" ? raw.workflow : null
+        if (workflowName === null) {
+          if (mode === "enforce") {
+            degraded = {
+              code: "workflow_missing",
+              message: "No workflow definition configured in enforce mode; transitions cannot run",
+            }
+            emitConfigurationError(directory, degraded)
+          } else {
+            await recordContractOnlyFallback(directory, mode, null)
+          }
+        } else {
+          try {
+            const found = await resolvePlaybook(directory, policy)
+            if (found === null) {
+              if (mode === "enforce") {
+                degraded = { code: "unresolvable", message: `Unresolvable workflow definition '${workflowName}'` }
+                emitConfigurationError(directory, degraded)
+              } else {
+                await recordContractOnlyFallback(directory, mode, workflowName)
+              }
+            }
+          } catch (error: any) {
+            degraded = {
+              code: String(error?.code ?? "workflow_resolution"),
+              message: String(error?.message ?? error),
+            }
+            emitConfigurationError(directory, degraded)
+          }
+        }
       }
       return supervisionBadgeFromPolicy({
         sessionID,
@@ -453,6 +548,7 @@ export default Plugin.define({
         stage,
         stageEntrySnapshot,
         gate,
+        degraded,
       })
     }
 
@@ -1351,6 +1447,13 @@ export default Plugin.define({
       }
     })().catch((error) => {
       if (controller.signal.aborted) return
+      const directory = ctx.location.directory
+      const degraded = {
+        code: "event_stream_failed",
+        message: `Event stream failed: ${String((error as any)?.message ?? error)}`,
+      }
+      degradedByDirectory.set(directory, degraded)
+      emitConfigurationError(directory, degraded)
       console.error("[workflow-supervisor] event stream failed", error)
     })
 

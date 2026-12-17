@@ -269,6 +269,11 @@ export interface BadgeState {
   // the fix for the live-observed desync where a just-granted stage
   // sat next to a stale turn-review concern.
   gate: { outcome: string; requestId: string } | null
+  // Authority repair — explicit degraded state: a hard configuration or
+  // host failure that must not look like healthy supervision. Null when
+  // the supervisor is operating normally (including the visible
+  // contract-only fallback, which is a warning, not a degraded state).
+  degraded: { code: string; message: string } | null
 }
 
 /** Badge data for one session: policy-derived mode plus coordinator view. */
@@ -285,6 +290,7 @@ export function supervisionBadgeFromPolicy(input: {
   stage?: string
   stageEntrySnapshot?: string
   gate?: { outcome: string; requestId: string } | null
+  degraded?: { code: string; message: string } | null
 }): BadgeState {
   const view = input.view
   const episodeMode = input.episodeMode ?? "delegate"
@@ -304,6 +310,7 @@ export function supervisionBadgeFromPolicy(input: {
     stage: input.stage ?? null,
     stageEntrySnapshot: input.stageEntrySnapshot ?? null,
     gate: input.gate ?? null,
+    degraded: input.degraded ?? null,
   }
   if (!input.policy?.active) return { ...common, active: false }
   return {

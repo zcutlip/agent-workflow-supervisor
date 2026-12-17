@@ -48,6 +48,15 @@ export const WorkflowSupervisorRpc = Rpc.define({
             required: ["outcome", "requestId"],
             additionalProperties: false,
           },
+          degraded: {
+            type: ["object", "null"],
+            properties: {
+              code: { type: "string" },
+              message: { type: "string" },
+            },
+            required: ["code", "message"],
+            additionalProperties: false,
+          },
         },
         required: [
           "sessionID",
@@ -65,6 +74,7 @@ export const WorkflowSupervisorRpc = Rpc.define({
           "stage",
           "stageEntrySnapshot",
           "gate",
+          "degraded",
         ],
         additionalProperties: false,
       },
@@ -301,6 +311,15 @@ export const WorkflowSupervisorRpc = Rpc.define({
             required: ["outcome", "requestId"],
             additionalProperties: false,
           },
+          degraded: {
+            type: ["object", "null"],
+            properties: {
+              code: { type: "string" },
+              message: { type: "string" },
+            },
+            required: ["code", "message"],
+            additionalProperties: false,
+          },
         },
         required: [
           "sessionID",
@@ -318,6 +337,7 @@ export const WorkflowSupervisorRpc = Rpc.define({
           "stage",
           "stageEntrySnapshot",
           "gate",
+          "degraded",
         ],
         additionalProperties: false,
       },
