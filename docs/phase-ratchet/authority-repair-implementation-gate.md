@@ -51,3 +51,16 @@ runner's recorded child exit status with "the raw text prints no exit
 code".
 
 Outcome: implementation accepted against the locked suite.
+
+## Post-gate live-host verification (2026-12-18)
+
+Live probes on OpenCode v2.6.4 recorded in
+`docs/phase-ratchet/authority-repair-live-verification.md` (degraded /
+fallback toasts and footer, private vs shared/default authority routes,
+CLI denial before/with an active instance plus incidents, quoted-shell
+residual, persistence-boundary refusal, automatic turn-end checkpoint).
+The probe found one defect in the uncommitted-later `tui.tsx` command
+failure toasts (`context.ui.toast(...)` is not callable on this host);
+fixed to `context.ui.toast.show(...)` for all four failure toasts,
+re-verified live, full suite 438/438. Locked suite unchanged.
+Limits listed separately in the live-verification record.

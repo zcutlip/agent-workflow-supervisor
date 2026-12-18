@@ -396,6 +396,12 @@ integrity boundary.
   Green 438/438 (1463 assertions), locked suite untouched.
 - Gate: SUPPORTS_TRANSITION, two minor evidence-wording findings
   closed in evidence → `authority-repair-implementation-gate.md`.
-- Live-host verification: pending acceptance step (named in
-  `.opencode/workflow-review/authority-red-evidence.md`).
+- Live-host verification (2026-12-18, OpenCode 2.6.4):
+  `authority-repair-live-verification.md` — degraded/fallback surfaces,
+  private vs shared authority routes, CLI denial/incident, residual,
+  persistence refusal, automatic checkpoint all observed; one defect
+  found and fixed live (`tui.tsx` failure toasts → `context.ui.toast.show`),
+  suite 438/438 after fix. Limits: event-stream failure and
+  plugin-load failure not live-induced; shared HTTP route refuses at
+  `rpc.unavailable` before the handler.
 
