@@ -44,6 +44,7 @@ import {
   supervisionBadgeFromPolicy,
 } from "./supervision.ts"
 import { WorkflowSupervisorRpc } from "./rpc.ts"
+import { runDoctor } from "./doctor.ts"
 
 const observedEventTypes = [
   "session.execution.started",
@@ -769,6 +770,42 @@ export default Plugin.define({
         },
       })
     })
+
+    // Packaging increment 1 — workflow-doctor. Additive and
+    // feature-detected: contexts without a command API (the locked
+    // authority-suite fake) keep their current setup behavior.
+    const commandApi = (ctx as any).command
+    if (commandApi && typeof commandApi.transform === "function") {
+      await commandApi.transform((editor: any) => {
+        editor.add({
+          name: "workflow-doctor",
+          description:
+            "Check workflow supervisor setup: reviewer agent, plugin registration, and state-dir readability",
+          execute: async ({ sessionID }: any) => {
+            let directory = ctx.location.directory
+            try {
+              const session = await ctx.session.get({ sessionID })
+              directory = session.location?.directory ?? directory
+            } catch {
+              // Fall back to the server location, same as other commands.
+            }
+            const result = await runDoctor({
+              directory,
+              listAgents: () => (ctx as any).agent.list(),
+              listPlugins: () => (ctx as any).plugin.list(),
+            })
+            await ctx.session.synthetic({
+              sessionID,
+              text: result.text,
+              metadata: { workflowDoctor: true },
+            })
+            if (result.event !== undefined) {
+              await rpc.events.emit("configurationError", result.event).catch(() => {})
+            }
+          },
+        })
+      })
+    }
 
     const contextHook = await ctx.session.hook("context", (event: any) => {
       const sessionID = event?.sessionID
