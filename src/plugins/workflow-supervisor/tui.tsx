@@ -394,7 +394,7 @@ export default Plugin.define({
               .then((result: any) => {
                 debug(`start ${sessionID}: started=${result?.started} ${result?.reason ?? ""}`)
                 if (result?.started === false && result?.reason) {
-                  void context.ui.toast({ title: "Start refused", message: result.reason })
+                  void context.ui.toast.show({ title: "Start refused", message: result.reason })
                 }
                 void refreshBadge(sessionID)
               })
@@ -403,7 +403,7 @@ export default Plugin.define({
                 // the live pass showed a stale server swallowing the
                 // start command into invisible debug output.
                 debug(`start ${sessionID} failed: ${String(error)}`)
-                void context.ui.toast({ title: "Start failed", message: String(error?.message ?? error) })
+                void context.ui.toast.show({ title: "Start failed", message: String(error?.message ?? error) })
               })
           },
         },
@@ -425,7 +425,7 @@ export default Plugin.define({
               .then((result: any) => {
                 debug(`transition ${sessionID}: advanced=${result?.advanced} ${result?.reason ?? ""}`)
                 if (result?.advanced === false && result?.reason) {
-                  void context.ui.toast({
+                  void context.ui.toast.show({
                     title: "Transition blocked",
                     message: result.reason,
                   })
@@ -434,7 +434,7 @@ export default Plugin.define({
               })
               .catch((error) => {
                 debug(`transition ${sessionID} failed: ${String(error)}`)
-                void context.ui.toast({ title: "Transition failed", message: String(error?.message ?? error) })
+                void context.ui.toast.show({ title: "Transition failed", message: String(error?.message ?? error) })
               })
           },
         },
